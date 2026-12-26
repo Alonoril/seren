@@ -1,7 +1,8 @@
-use std::{fs::File, path::PathBuf, process::Stdio};
+use std::{fs::File, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf, process::Stdio};
 
 use anyhow::{Context, Result, ensure};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::Agy;
@@ -14,6 +15,47 @@ pub enum PairStatus {
 	SameAccount,
 	Distinct,
 	ChangedDuringCheck,
+	ChangedSinceEnrollment,
+}
+
+/// Caller checks background jobs, pending approvals and ambiguous side effects.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum HostWork {
+	BusyOrUnknown,
+	Idle,
+}
+
+#[derive(Debug, Serialize)]
+pub struct QuotaSample {
+	pub profile: &'static str,
+	pub quota: crate::Snapshot,
+}
+
+#[derive(PartialEq)]
+struct Pair {
+	a: String,
+	b: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Binding {
+	salt: Uuid,
+	fingerprint: String,
+}
+
+impl Binding {
+	fn for_pair(salt: Uuid, pair: &Pair) -> Self {
+		let digest = Sha256::new()
+			.chain_update(salt.as_bytes())
+			.chain_update(&pair.a)
+			.chain_update([0])
+			.chain_update(&pair.b)
+			.finalize();
+		Self {
+			salt,
+			fingerprint: format!("{digest:x}"),
+		}
+	}
 }
 
 /// The current user's regular agy profile and a separate home for a second official login.
@@ -33,6 +75,10 @@ pub struct Overlap {
 
 impl DualProbe {
 	fn lock(&self) -> Result<File> {
+		ensure!(
+			self.directory.is_absolute() && self.directory.is_dir() && !self.directory.is_symlink(),
+			"B 必须是独立的实际目录，且使用绝对路径"
+		);
 		let file = File::options()
 			.read(true)
 			.write(true)
@@ -46,9 +92,14 @@ impl DualProbe {
 
 	/// Start only the official interactive login. The CLI may share Keychain
 	/// storage even when HOME differs. Check the original identity again afterwards.
-	pub fn login_b(&self) -> Result<PairStatus> {
+	pub fn login_b(&self, work: HostWork) -> Result<PairStatus> {
+		ensure!(
+			work == HostWork::Idle,
+			"未确认后台任务、审批和写操作状态，暂不登录"
+		);
 		let _lock = self.lock()?;
-		let (before, account, _) = self.inspect()?;
+		let account = self.a.identity(&self.directory)?;
+		let (before, _) = self.inspect()?;
 		ensure!(
 			before == PairStatus::MissingB,
 			"仅在 A 已登录且 B 未登录时允许授权"
@@ -62,12 +113,11 @@ impl DualProbe {
 			.stdin(Stdio::inherit())
 			.status()
 			.context("无法发起官方授权")?;
-		let (after, original, _) = self.inspect()?;
-		if original != account {
+		if self.a.signed_in(&self.directory)?.as_ref() != Some(&account) {
 			return Ok(PairStatus::ChangedDuringCheck);
 		}
 		ensure!(result.success(), "B 的官方授权未成功，请先检查状态");
-		Ok(after)
+		Ok(self.inspect()?.0)
 	}
 
 	pub fn new(agy: Agy, home_b: PathBuf) -> Self {
@@ -78,40 +128,61 @@ impl DualProbe {
 		}
 	}
 
-	fn inspect(&self) -> Result<(PairStatus, Option<String>, Option<String>)> {
-		ensure!(
-			self.directory.is_absolute() && self.directory.is_dir(),
-			"B 目录必须是存在的绝对路径"
-		);
+	fn inspect(&self) -> Result<(PairStatus, Option<Pair>)> {
 		let a = self.a.signed_in(&self.directory)?;
 		let b = self.b.signed_in(&self.directory)?;
 		let again_a = self.a.signed_in(&self.directory)?;
 		let again_b = self.b.signed_in(&self.directory)?;
-		let status = if a != again_a || b != again_b {
-			PairStatus::ChangedDuringCheck
-		} else {
-			match (&a, &b) {
-				(None, _) => PairStatus::MissingA,
-				(_, None) => PairStatus::MissingB,
-				(Some(x), Some(y)) if x == y => PairStatus::SameAccount,
-				_ => PairStatus::Distinct,
-			}
+		if a != again_a || b != again_b {
+			return Ok((PairStatus::ChangedDuringCheck, None));
+		}
+		let (Some(a), Some(b)) = (a.as_ref(), b.as_ref()) else {
+			return Ok((
+				if a.is_none() {
+					PairStatus::MissingA
+				} else {
+					PairStatus::MissingB
+				},
+				None,
+			));
 		};
-		Ok((status, a, b))
+		if a == b {
+			return Ok((PairStatus::SameAccount, None));
+		}
+		let pair = Pair {
+			a: a.to_owned(),
+			b: b.to_owned(),
+		};
+		let path = self.directory.join(".seren-pair.json");
+		if path.try_exists()? {
+			let known: Binding = serde_json::from_reader(File::open(path)?)?;
+			if Binding::for_pair(known.salt, &pair).fingerprint != known.fingerprint {
+				return Ok((PairStatus::ChangedSinceEnrollment, None));
+			}
+		} else {
+			let mut f = File::options()
+				.write(true)
+				.create_new(true)
+				.mode(0o600)
+				.open(path)?;
+			f.write_all(&serde_json::to_vec(&Binding::for_pair(
+				Uuid::new_v4(),
+				&pair,
+			))?)?;
+			f.sync_all()?;
+		}
+		Ok((PairStatus::Distinct, Some(pair)))
 	}
 
 	/// Check A/B/A/B without changing the parent environment or performing a login.
 	pub fn status(&self) -> Result<PairStatus> {
+		let _lock = self.lock()?;
 		Ok(self.inspect()?.0)
 	}
 
-	fn pair(&self) -> Result<(String, String)> {
-		let (status, a, b) = self.inspect()?;
-		ensure!(
-			status == PairStatus::Distinct,
-			"双账号未就绪，已停止：{status:?}"
-		);
-		Ok((a.context("缺少 A 登录")?, b.context("缺少 B 登录")?))
+	fn pair(&self) -> Result<Pair> {
+		let (status, pair) = self.inspect()?;
+		pair.with_context(|| format!("双账号未就绪，已停止：{status:?}"))
 	}
 
 	/// Sample the A server on both sides of B's quota query. The host still needs
@@ -160,7 +231,7 @@ impl DualProbe {
 				&format!(
 					"FIRST {first} is a label for this conversation. No tools or files. Reply only READY."
 				),
-				&pair.0,
+				&pair.a,
 			)
 			.context("A 首轮未通过")?;
 		ensure!(ready == "READY", "A 未确认第一条标记");
@@ -171,7 +242,7 @@ impl DualProbe {
 		);
 		let (_, recall) = self
 			.b
-			.turn(cwd.path(), Some(id), &second_prompt, &pair.1)
+			.turn(cwd.path(), Some(id), &second_prompt, &pair.b)
 			.context("B 按原 ID 加载未通过")?;
 		ensure!(recall == first, "B 未准确回忆 A 的标记");
 		check()?;
@@ -181,7 +252,7 @@ impl DualProbe {
 				cwd.path(),
 				Some(id),
 				"Return only the earlier SECOND label. No tools or files. Reply MISSING if unknown.",
-				&pair.0,
+				&pair.a,
 			)
 			.context("回到 A 后按原 ID 加载未通过")?;
 		ensure!(back == second, "A 未准确回忆 B 的标记");
@@ -190,13 +261,16 @@ impl DualProbe {
 	}
 
 	/// Choose three fresh CLI subprocesses in sequence. This never rebinds a running server.
-	pub fn round_trip(&self) -> Result<Vec<crate::Snapshot>> {
+	pub fn round_trip(&self, mut record: impl FnMut(QuotaSample)) -> Result<()> {
 		let _lock = self.lock()?;
 		let pair = self.pair()?;
 		let start = self.a.server(&self.directory)?;
 		ensure!(start.active == 0, "存在活跃任务，停止往返验证");
-		let mut samples = Vec::with_capacity(3);
-		for (cli, expected) in [(&self.a, &pair.0), (&self.b, &pair.1), (&self.a, &pair.0)] {
+		for (profile, cli, expected) in [
+			("A", &self.a, &pair.a),
+			("B", &self.b, &pair.b),
+			("A", &self.a, &pair.a),
+		] {
 			ensure!(
 				cli.identity(&self.directory)? == *expected,
 				"查询前身份不符"
@@ -207,9 +281,12 @@ impl DualProbe {
 					&& self.a.server(&self.directory)? == start,
 				"查询后身份、服务或任务状态变化"
 			);
-			samples.push(snapshot);
+			record(QuotaSample {
+				profile,
+				quota: snapshot,
+			});
 		}
 		ensure!(pair == self.pair()?, "往返后登录发生变化");
-		Ok(samples)
+		Ok(())
 	}
 }

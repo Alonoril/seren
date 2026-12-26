@@ -77,18 +77,18 @@ impl Agy {
 			.args(["login", "--status"])
 			.output()
 			.context("无法运行 agy login --status")?;
+		let text = std::str::from_utf8(&out.stdout)?.trim();
+		let diagnostic = std::str::from_utf8(&out.stderr)?.trim();
+		const SIGNED_OUT: &str = "Error: not signed in; run 'agy login' to sign in";
 		if out.status.code() == Some(1)
-			&& [&out.stdout, &out.stderr].iter().any(|s| {
-				String::from_utf8_lossy(s).trim()
-					== "Error: not signed in; run 'agy login' to sign in"
-			}) {
+			&& matches!((text, diagnostic), ("", SIGNED_OUT) | (SIGNED_OUT, ""))
+		{
 			return Ok(None);
 		}
 		ensure!(
-			out.status.success(),
+			out.status.success() && diagnostic.is_empty(),
 			"无法确认 Google 登录，请在官方 agy 中手动登录"
 		);
-		let text = std::str::from_utf8(&out.stdout)?.trim();
 		let email = text
 			.strip_prefix("Signed in as ")
 			.and_then(|s| s.strip_suffix(" (Google OAuth)."))

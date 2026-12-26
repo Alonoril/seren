@@ -1,6 +1,6 @@
 use std::{fs, os::unix::fs::PermissionsExt};
 
-use seren::{Agy, DualProbe, PairStatus};
+use seren::{Agy, DualProbe, HostWork, PairStatus};
 
 fn experiment() -> (tempfile::TempDir, DualProbe) {
 	let temp = tempfile::tempdir().unwrap();
@@ -53,29 +53,39 @@ fn round_trip_targets_a_b_a_without_logins_and_refuses_busy_service() {
 	let (temp, probe) = experiment();
 	fs::write(temp.path().join("B/user"), "bob").unwrap();
 	fs::write(temp.path().join("turns"), "1").unwrap();
-	assert!(probe.round_trip().is_err());
+	assert!(probe.round_trip(|_| {}).is_err());
 	assert!(!temp.path().join("queries").exists());
 	fs::write(temp.path().join("turns"), "0").unwrap();
-	let samples = probe.round_trip().unwrap();
-	assert_eq!(samples.len(), 3);
+	let mut samples = Vec::new();
+	probe.round_trip(|s| samples.push(s.profile)).unwrap();
+	assert_eq!(samples, ["A", "B", "A"]);
 	assert_eq!(
 		fs::read_to_string(temp.path().join("queries")).unwrap(),
 		"alice\nbob\nalice\n"
 	);
+	fs::write(temp.path().join("drift"), "1").unwrap();
+	samples.clear();
+	assert!(probe.round_trip(|s| samples.push(s.profile)).is_err());
+	assert_eq!(samples, ["A"]);
 }
 
 #[test]
 fn manual_enrollment_never_logs_out_or_reports_overwrite_as_success() {
 	let (temp, probe) = experiment();
 	fs::write(temp.path().join("turns"), "1").unwrap();
-	assert!(probe.login_b().is_err());
+	assert!(probe.login_b(HostWork::Idle).is_err());
 	assert!(!temp.path().join("B/user").exists());
 	fs::write(temp.path().join("turns"), "0").unwrap();
-	assert_eq!(probe.login_b().unwrap(), PairStatus::Distinct);
-	assert!(probe.login_b().is_err());
+	assert!(probe.login_b(HostWork::BusyOrUnknown).is_err());
+	assert!(!temp.path().join("B/user").exists());
+	assert_eq!(probe.login_b(HostWork::Idle).unwrap(), PairStatus::Distinct);
+	assert!(probe.login_b(HostWork::Idle).is_err());
 	fs::remove_file(temp.path().join("B/user")).unwrap();
 	fs::write(temp.path().join("overwrite"), "1").unwrap();
-	assert_eq!(probe.login_b().unwrap(), PairStatus::ChangedDuringCheck);
+	assert_eq!(
+		probe.login_b(HostWork::Idle).unwrap(),
+		PairStatus::ChangedDuringCheck
+	);
 }
 
 #[test]
@@ -95,4 +105,25 @@ fn round_trip_requires_native_history_both_ways_and_stops_on_a_fork() {
 		fs::read_to_string(temp.path().join("turn-log")).unwrap(),
 		"alice\nbob\nalice\nalice\nbob\n"
 	);
+}
+
+#[test]
+fn a_different_second_account_cannot_silently_replace_the_enrolled_pair() {
+	let (temp, probe) = experiment();
+	fs::write(temp.path().join("B/user"), "bob").unwrap();
+	assert_eq!(probe.status().unwrap(), PairStatus::Distinct);
+	fs::write(temp.path().join("B/user"), "eve").unwrap();
+	let reopened = DualProbe::new(Agy::new(temp.path().join("agy")), temp.path().join("B"));
+	assert_ne!(reopened.status().unwrap(), PairStatus::Distinct);
+	assert!(reopened.round_trip(|_| {}).is_err());
+	assert!(!temp.path().join("queries").exists());
+}
+
+#[test]
+fn contradictory_status_cannot_authorize_an_interactive_login() {
+	let (temp, probe) = experiment();
+	fs::write(temp.path().join("turns"), "0").unwrap();
+	fs::write(temp.path().join("ambiguous"), "1").unwrap();
+	assert!(probe.status().is_err());
+	assert!(!temp.path().join("B/user").exists());
 }

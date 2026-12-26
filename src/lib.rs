@@ -4,6 +4,6 @@ mod dual;
 mod probe;
 mod quota;
 pub use agy::Agy;
-pub use dual::{DualProbe, Overlap, PairStatus};
+pub use dual::{DualProbe, HostWork, Overlap, PairStatus, QuotaSample};
 pub use probe::{Evidence, Probe, Receipt};
 pub use quota::{QuotaGroup, Snapshot, Window};

@@ -8,6 +8,11 @@ if [ "$HOME" = "$root/B" ]; then
     if [ -f "$root/overwrite" ]; then echo bob > "$root/primary"; fi
     exit 0
   fi
+  if [ -f "$root/ambiguous" ]; then
+    echo 'Signed in as bob@example.org (Google OAuth).'
+    echo "Error: not signed in; run 'agy login' to sign in" >&2
+    exit 1
+  fi
   [ -f "$HOME/user" ] || { echo "Error: not signed in; run 'agy login' to sign in" >&2; exit 1; }
   user=$(cat "$HOME/user")
 else

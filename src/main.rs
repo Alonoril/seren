@@ -6,23 +6,33 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use seren::{Agy, DualProbe, Probe};
+use seren::{Agy, DualProbe, HostWork, Probe};
 
-fn dual(home: &Path, action: &str) -> Result<()> {
+fn dual(home: &Path, action: &str, work: HostWork) -> Result<()> {
 	let b = home.join("Library/Application Support/Seren/profiles/B");
 	DirBuilder::new().recursive(true).mode(0o700).create(&b)?;
 	ensure!(!b.is_symlink(), "拒绝将符号链接作为 B 目录");
 	let probe = DualProbe::new(Agy::default(), b);
 	let result = match action {
 		"status" => serde_json::to_value(probe.status()?)?,
-		"login-b" => serde_json::to_value(probe.login_b()?)?,
-		"overlap" => serde_json::to_value(probe.during_task()?)?,
+		"login-b" => serde_json::to_value(probe.login_b(work)?)?,
+		"overlap" => serde_json::json!({
+			"scope":"server_samples_only",
+			"task_continuity":"unverified",
+			"sample":probe.during_task()?
+		}),
 		"conversation" => serde_json::json!({
 			"scope":"isolated_headless_processes",
 			"conversation_id":probe.conversation_trip()?
 		}),
 		"roundtrip" => {
-			serde_json::json!({"scope":"new_cli_processes_only","profiles":["A","B","A"],"quota":probe.round_trip()?})
+			probe.round_trip(|sample| {
+				println!(
+					"{}",
+					serde_json::json!({"scope":"new_cli_processes_only","sample":sample})
+				)
+			})?;
+			return Ok(());
 		}
 		_ => bail!("seren dual status | login-b | overlap | roundtrip | conversation"),
 	};
@@ -36,7 +46,12 @@ fn main() -> Result<()> {
 	let probe = Probe::new(home.join("agents-tmp/seren"), Agy::default());
 	let args: Vec<_> = env::args().skip(1).collect();
 	match args.as_slice() {
-		[group, action] if group == "dual" => dual(&home, action)?,
+		[group, action, flag]
+			if group == "dual" && action == "login-b" && flag == "--idle-checked" =>
+		{
+			dual(&home, action, HostWork::Idle)?
+		}
+		[group, action] if group == "dual" => dual(&home, action, HostWork::BusyOrUnknown)?,
 		[action] if action == "prepare" => {
 			let (run, receipt) = probe.prepare()?;
 			println!(
