@@ -1,4 +1,8 @@
+mod route;
+mod service;
+mod switch;
 use std::{fs::File, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf, process::Stdio};
+pub use switch::SwitchReport;
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -288,5 +292,41 @@ impl DualProbe {
 		}
 		ensure!(pair == self.pair()?, "往返后登录发生变化");
 		Ok(())
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Profile {
+	A,
+	B,
+}
+
+impl Profile {
+	pub fn name(self) -> &'static str {
+		match self {
+			Self::A => "A",
+			Self::B => "B",
+		}
+	}
+}
+
+impl DualProbe {
+	fn cli(&self, profile: Profile) -> &Agy {
+		match profile {
+			Profile::A => &self.a,
+			Profile::B => &self.b,
+		}
+	}
+
+	/// Read one profile independently of the shared server, including during a turn.
+	pub fn quota(&self, profile: Profile) -> Result<QuotaSample> {
+		let _lock = self.lock()?;
+		let pair = self.pair()?;
+		let quota = self.cli(profile).read_quota(&self.directory)?;
+		ensure!(pair == self.pair()?, "额度查询期间登录发生变化");
+		Ok(QuotaSample {
+			profile: profile.name(),
+			quota,
+		})
 	}
 }

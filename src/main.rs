@@ -6,14 +6,16 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use seren::{Agy, DualProbe, HostWork, Probe};
+use seren::{Agy, DualProbe, HostWork, Probe, Profile};
 
-fn dual(home: &Path, action: &str, work: HostWork) -> Result<()> {
+fn dual(home: &Path, action: &str, work: HostWork, target: Option<Profile>) -> Result<()> {
 	let b = home.join("Library/Application Support/Seren/profiles/B");
 	DirBuilder::new().recursive(true).mode(0o700).create(&b)?;
 	ensure!(!b.is_symlink(), "拒绝将符号链接作为 B 目录");
 	let probe = DualProbe::new(Agy::default(), b);
 	let result = match action {
+		"quota" => serde_json::to_value(probe.quota(target.context("指定 A 或 B")?)?)?,
+		"switch" => serde_json::to_value(probe.switch(target.context("指定 A 或 B")?, work)?)?,
 		"status" => serde_json::to_value(probe.status()?)?,
 		"login-b" => serde_json::to_value(probe.login_b(work)?)?,
 		"overlap" => serde_json::json!({
@@ -46,12 +48,27 @@ fn main() -> Result<()> {
 	let probe = Probe::new(home.join("agents-tmp/seren"), Agy::default());
 	let args: Vec<_> = env::args().skip(1).collect();
 	match args.as_slice() {
+		[group, action, profile, rest @ ..]
+			if group == "dual" && matches!(action.as_str(), "switch" | "quota") =>
+		{
+			let target = match profile.as_str() {
+				"A" => Profile::A,
+				"B" => Profile::B,
+				_ => bail!("指定 A 或 B"),
+			};
+			let work = match rest {
+				[] if action == "quota" => HostWork::BusyOrUnknown,
+				[flag] if action == "switch" && flag == "--idle-checked" => HostWork::Idle,
+				_ => bail!("用法：seren dual quota A|B 或 seren dual switch A|B --idle-checked"),
+			};
+			dual(&home, action, work, Some(target))?
+		}
 		[group, action, flag]
 			if group == "dual" && action == "login-b" && flag == "--idle-checked" =>
 		{
-			dual(&home, action, HostWork::Idle)?
+			dual(&home, action, HostWork::Idle, None)?
 		}
-		[group, action] if group == "dual" => dual(&home, action, HostWork::BusyOrUnknown)?,
+		[group, action] if group == "dual" => dual(&home, action, HostWork::BusyOrUnknown, None)?,
 		[action] if action == "prepare" => {
 			let (run, receipt) = probe.prepare()?;
 			println!(

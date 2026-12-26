@@ -127,3 +127,20 @@ fn contradictory_status_cannot_authorize_an_interactive_login() {
 	assert!(probe.status().is_err());
 	assert!(!temp.path().join("B/user").exists());
 }
+
+#[test]
+fn either_profile_can_query_without_an_idle_or_running_server() {
+	let (temp, probe) = experiment();
+	fs::write(temp.path().join("B/user"), "bob").unwrap();
+	for profile in [seren::Profile::B, seren::Profile::A] {
+		let sample = probe.quota(profile).unwrap();
+		assert_eq!(sample.profile, profile.name());
+		assert_eq!(sample.quota.groups[0].name, "Gemini");
+	}
+	assert_eq!(
+		fs::read_to_string(temp.path().join("queries")).unwrap(),
+		"bob\nalice\n"
+	);
+	fs::write(temp.path().join("drift"), "1").unwrap();
+	assert!(probe.quota(seren::Profile::B).is_err());
+}
