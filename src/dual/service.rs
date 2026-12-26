@@ -73,7 +73,7 @@ impl Agy {
 	}
 }
 
-#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Clients {
 	pub sessions: BTreeSet<Uuid>,
 	processes: BTreeMap<u32, String>,
@@ -91,6 +91,13 @@ impl Clients {
 		);
 		Ok(())
 	}
+	pub fn contains(&self, found: &Self) -> bool {
+		found
+			.processes
+			.iter()
+			.all(|(pid, row)| self.processes.get(pid) == Some(row))
+			&& found.sessions.is_subset(&self.sessions)
+	}
 	pub fn same_terminals(&self, other: &Self) -> bool {
 		self.processes == other.processes
 	}
@@ -102,7 +109,41 @@ fn observe(cmd: &mut Command) -> Result<String> {
 	Ok(String::from_utf8(out.stdout)?)
 }
 
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) struct ServiceId {
+	pub pid: u32,
+	port: u16,
+	process: String,
+}
+
 impl Live {
+	pub fn identity(&self) -> Result<ServiceId> {
+		let raw = observe(
+			Command::new("ps")
+				.args(["-p", &self.pid.to_string(), "-o", "pid=,lstart=,comm="])
+				.env("LC_ALL", "C"),
+		)?;
+		let process = raw.trim();
+		ensure!(
+			process.lines().count() == 1
+				&& process.split_whitespace().next() == Some(self.pid.to_string().as_str())
+				&& Path::new(
+					process
+						.split_whitespace()
+						.last()
+						.context("缺少服务进程名")?
+				)
+				.file_name()
+				.is_some_and(|x| x == "agy"),
+			"无法识别 agy 服务进程"
+		);
+		Ok(ServiceId {
+			pid: self.pid,
+			port: self.port,
+			process: process.to_owned(),
+		})
+	}
+
 	pub fn idle(&self) -> Result<()> {
 		ensure!(self.active == 0, "共享服务还有活跃任务，拒绝停止");
 		Ok(())

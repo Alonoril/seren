@@ -44,7 +44,7 @@ impl Change<'_> {
 		))
 	}
 
-	fn encoded(&self, phase: Phase) -> Result<Vec<u8>> {
+	pub(super) fn encoded(&self, phase: Phase) -> Result<Vec<u8>> {
 		let record = Journal {
 			version: 1,
 			phase,
@@ -70,22 +70,44 @@ impl Change<'_> {
 		File::open(&self.probe.directory)?.sync_all()?;
 		Ok(())
 	}
-	pub(super) fn save_phase(&self, phase: Phase) -> Result<()> {
+	pub(super) fn persist(&self, previous: Option<&[u8]>, bytes: &[u8]) -> Result<()> {
 		let mut tmp = NamedTempFile::new_in(&self.probe.directory)?;
-		tmp.write_all(&self.encoded(phase)?)?;
+		tmp.write_all(bytes)?;
 		tmp.as_file().sync_all()?;
 		let path = self.probe.pending_path();
-		if phase == Phase::Switching {
-			tmp.persist_noclobber(path)?;
-		} else {
-			self.verify_phase(Phase::Switching)?;
+		if let Some(previous) = previous {
+			self.check_previous(previous)?;
 			tmp.persist(path)?;
+		} else {
+			ensure!(
+				self.probe.binding_digest(&self.pair)? == self.binding,
+				"账号绑定变化，停止切换"
+			);
+			tmp.persist_noclobber(path)?;
 		}
 		File::open(&self.probe.directory)?.sync_all()?;
 		Ok(())
 	}
+	pub(super) fn check_previous(&self, previous: &[u8]) -> Result<()> {
+		ensure!(
+			self.probe.binding_digest(&self.pair)? == self.binding,
+			"账号绑定变化，停止切换"
+		);
+		let path = self.probe.pending_path();
+		let meta = path.symlink_metadata()?;
+		ensure!(
+			meta.is_file() && meta.mode() & 0o077 == 0 && fs::read(path)? == previous,
+			"恢复日志变化，保留现场"
+		);
+		Ok(())
+	}
+	pub(super) fn commit(&self, previous: &[u8]) -> Result<()> {
+		self.check_previous(previous)?;
+		fs::remove_file(self.probe.pending_path())?;
+		File::open(&self.probe.directory)?.sync_all()?;
+		Ok(())
+	}
 }
-
 impl DualProbe {
 	fn pending_path(&self) -> PathBuf {
 		self.directory.join(".seren-recovery.json")
@@ -125,8 +147,17 @@ impl DualProbe {
 			meta.is_file() && meta.mode() & 0o077 == 0,
 			"恢复日志类型或权限异常"
 		);
+		let raw = fs::read(&path)?;
+		#[derive(Deserialize)]
+		struct Header {
+			version: u8,
+		}
+		let header: Header = serde_json::from_slice(&raw).context("无法读取恢复日志，保留现场")?;
+		if header.version == 2 {
+			return super::handoff::Pending::resume(self, raw, retry_for, notify).map(Some);
+		}
 		let record: Journal<Clients> =
-			serde_json::from_reader(File::open(path)?).context("无法读取恢复日志，保留现场")?;
+			serde_json::from_slice(&raw).context("无法读取恢复日志，保留现场")?;
 		ensure!(
 			record.version == 1 && record.phase == Phase::Recovering,
 			"切换中断阶段不明确，保留现场，需核查服务及目录"

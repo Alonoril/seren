@@ -5,10 +5,29 @@ b="$ROOT/Library/Application Support/Seren/profiles/B/.gemini/antigravity-cli"
 active=$(cat "$ROOT/server")
 case "$active" in A) data=$a;pid=701;; *) data=$b;pid=702;; esac
 case "${0##*/}" in
- ps) if [ "$active" = B ] && [ -f "$ROOT/drop" ];then if [ -f "$ROOT/seen" ];then exit 1;fi;touch "$ROOT/seen";fi;echo "801 ttys001 Sat Dec 26 22:57:08 2026 agy";exit;;
- lsof)
+ ps)
   case "$*" in
-   *-iTCP*) if [ -f "$ROOT/closed" ];then
+   *tty=*)
+    if [ "$active" = B ] && [ -f "$ROOT/drop" ];then
+     if [ -f "$ROOT/seen" ] && [ ! -f "$ROOT/dropped" ];then touch "$ROOT/dropped";exit 1;fi
+     touch "$ROOT/seen"
+    fi
+    echo "801 ttys001 Sat Dec 26 22:57:08 2026 agy"
+    if [ -f "$ROOT/unexpected" ] && [ "$2" != 801 ];then echo "802 ttys002 Sat Dec 26 22:57:08 2026 agy";fi;;
+   *) if [ -f "$ROOT/reused" ];then echo "$pid Sun Dec 27 07:05:01 2026 agy";else echo "$pid Sat Dec 26 22:57:08 2026 agy";fi;;
+  esac
+  exit;;
+ lsof)
+  if [ "$active" = B ] && [ ! -L "$a/daemon" ] && [ ! -f "$ROOT/unexpected" ]; then
+    case "$*" in *-sTCP:ESTABLISHED*) exit 1;;
+      *-iTCP*) printf 'p%s\ncagy\nn127.0.0.1:55555\nTST=LISTEN\n' "$pid";;
+      *) echo "n$data/conversation_summaries.db";;
+    esac
+    exit
+  fi
+  case "$*" in
+   *-iTCP*) if [ -f "$ROOT/unexpected" ];then printf 'p802\ncagy\nn127.0.0.1:41001->127.0.0.1:55555\np%s\ncagy\nn127.0.0.1:55555->127.0.0.1:41001\n' "$pid";fi
+    if [ -f "$ROOT/closed" ];then
     case "$*" in *-sTCP:ESTABLISHED*) exit 1;; esac
     printf 'p%s\ncagy\nn127.0.0.1:55555\nTST=LISTEN\n' "$pid";exit;fi
     printf 'p801\ncagy\nn127.0.0.1:41000->127.0.0.1:55555\np%s\ncagy\nn127.0.0.1:55555->127.0.0.1:41000\n' "$pid";;
@@ -24,6 +43,9 @@ case "${0##*/}" in
 esac
 profile=A
 if [ "$HOME" != "$ROOT" ];then profile=B;fi
+if [ "$profile" = A ] && [ "$1" = server ] && [ ! -e "$a/daemon" ];then
+  touch "$ROOT/missing-access";exit 18
+fi
 case "$*" in
  "login --status") if [ -f "$ROOT/drifted" ];then profile=unknown;fi;echo "Signed in as $profile@example.org (Google OAuth).";;
  "server status")

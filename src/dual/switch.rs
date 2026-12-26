@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub(super) mod crash_tests;
+mod handoff;
 mod journal;
 mod recovery;
 use super::{
@@ -93,15 +96,14 @@ impl DualProbe {
 			clients,
 			started: None,
 		};
-		change.save_phase(journal::Phase::Switching)?;
-		match change.apply() {
+		let mut pending = handoff::Pending::begin(&change, &server)?;
+		match pending.apply(&mut change) {
 			Ok(report) => {
-				change.clear_pending(journal::Phase::Switching)?;
+				pending.commit(&change)?;
 				Ok(report)
 			}
-			Err(error) => match change.restore(retry_for, &mut notify) {
+			Err(error) => match pending.restore(&change, retry_for, &mut notify) {
 				Ok(_) => {
-					change.clear_pending(journal::Phase::Recovering)?;
 					bail!("切换失败，已恢复原账号 {}：{error:#}", from.name())
 				}
 				Err(restore) => bail!(
@@ -124,23 +126,6 @@ impl Change<'_> {
 		self.control(p, "stop")?;
 		ensure!(self.status(p)?.is_none(), "服务未停止");
 		Ok(())
-	}
-	fn apply(&mut self) -> Result<SwitchReport> {
-		self.stop(self.from)?;
-		if self.to == Profile::B {
-			self.route.share()?;
-		} else {
-			self.route.bring_back()?;
-			self.route.point(Profile::A)?;
-		}
-		ensure!(self.status(self.to)?.is_none(), "目标服务状态发生变化");
-		self.started = self.control(self.to, "start")?;
-		self.route.point(self.to)?;
-		let result = self.confirm(self.to)?;
-		if self.to == Profile::A {
-			self.route.release()?;
-		}
-		Ok(result)
 	}
 	fn confirm(&self, p: Profile) -> Result<SwitchReport> {
 		let deadline = Instant::now() + Duration::from_secs(25);
@@ -168,26 +153,5 @@ impl Change<'_> {
 			reconnected: self.clients.sessions.len(),
 			brought_back: self.route.added(),
 		})
-	}
-	fn restore(
-		&self,
-		retry_for: Option<Duration>,
-		notify: &mut impl FnMut(RecoveryEvent),
-	) -> Result<()> {
-		// Before restoring A's real directory its discovery path still refers to B.
-		if !(self.to == Profile::A && self.route.points_to_b())
-			&& let Some(target) = self.status(self.to)?
-		{
-			ensure!(
-				self.started == Some(target.pid),
-				"目标服务归属不明，保留现场"
-			);
-			target.idle()?;
-			self.stop(self.to)?;
-		}
-		self.route.point(self.from)?;
-		self.route.undo().context("临时路径未完全恢复，停止启动")?;
-		self.save_phase(journal::Phase::Recovering)?;
-		self.recover(retry_for, notify)
 	}
 }

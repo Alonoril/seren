@@ -1,16 +1,19 @@
+mod layout;
 use super::Profile;
 use anyhow::{Context, Result, ensure};
+pub(super) use layout::{Plan, Step};
 use serde::{Deserialize, Serialize};
 use std::{
 	collections::BTreeSet,
 	fs::{self, File},
 	io::Write,
-	os::unix::fs::{OpenOptionsExt, symlink},
+	os::unix::fs::symlink,
 	path::{Path, PathBuf},
 };
 use uuid::Uuid;
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 struct Visit {
 	shared: BTreeSet<Uuid>,
 	existing: BTreeSet<Uuid>,
@@ -25,9 +28,6 @@ pub(super) struct Route {
 	manifest: PathBuf,
 	visit: Visit,
 	additions: BTreeSet<Uuid>,
-	created: Vec<(PathBuf, PathBuf)>,
-	removed: Vec<(PathBuf, PathBuf)>,
-	wrote_manifest: bool,
 }
 
 fn real(path: &Path) -> Result<()> {
@@ -106,9 +106,6 @@ impl Route {
 			manifest,
 			visit: Visit::default(),
 			additions: BTreeSet::new(),
-			created: Vec::new(),
-			removed: Vec::new(),
-			wrote_manifest: false,
 		})
 	}
 
@@ -170,109 +167,17 @@ impl Route {
 		Ok(())
 	}
 
-	pub fn bring_back(&mut self) -> Result<()> {
-		ensure!(
-			self.additions
-				== originals(&self.b)?
-					.difference(&self.visit.existing)
-					.copied()
-					.collect(),
-			"B 会话在切换期间发生变化"
-		);
-		for &id in &self.additions {
-			let src = db(&self.b, id);
-			let dst = db(&self.a, id);
-			vacant(&dst)?;
-			symlink(&src, &dst)?;
-			self.created.push((dst, src));
-		}
-		Ok(())
-	}
 	pub fn added(&self) -> usize {
 		self.additions.len()
 	}
-	pub fn share(&mut self) -> Result<()> {
-		ensure!(self.visit.existing == originals(&self.b)?, "B 会话基线变化");
-		let mut file = File::options()
-			.create_new(true)
-			.write(true)
-			.mode(0o600)
-			.open(&self.manifest)?;
-		self.wrote_manifest = true;
-		file.write_all(&serde_json::to_vec(&self.visit)?)?;
-		file.sync_all()?;
-		for &id in &self.visit.shared {
-			let src = db(&self.a, id);
-			let dst = db(&self.b, id);
-			vacant(&dst)?;
-			symlink(&src, &dst)?;
-			self.created.push((dst, src));
-		}
-		Ok(())
+	pub fn a_is_real(&self) -> bool {
+		self.daemon.is_dir() && !self.daemon.is_symlink()
 	}
-
-	pub fn undo(&self) -> Result<()> {
-		for (dest, source) in &self.removed {
-			symlink(source, dest)?;
-		}
-		for (dest, source) in &self.created {
-			ensure!(linked(dest, source), "拒绝删除外部文件");
-			fs::remove_file(dest)?;
-		}
-		if self.wrote_manifest {
-			fs::remove_file(&self.manifest)?;
-		}
-		Ok(())
-	}
-	pub fn release(&mut self) -> Result<()> {
-		for &id in &self.visit.shared {
-			let dest = db(&self.b, id);
-			if !absent(&dest)? {
-				ensure!(linked(&dest, &db(&self.a, id)), "拒绝删除外部文件");
-				fs::remove_file(&dest)?;
-				self.removed.push((dest, db(&self.a, id)));
-			}
-		}
-		if !absent(&self.manifest)? {
-			fs::remove_file(&self.manifest)?;
-		}
-		Ok(())
-	}
-
 	pub fn points_to_b(&self) -> bool {
 		linked(&self.daemon, &self.target)
 	}
-	pub fn point(&self, p: Profile) -> Result<()> {
-		match p {
-			Profile::B => {
-				real(&self.target)?;
-				if linked(&self.daemon, &self.target) {
-					return real(&self.parked);
-				}
-				if absent(&self.parked)? {
-					real(&self.daemon)?;
-					fs::rename(&self.daemon, &self.parked)?;
-				}
-				ensure!(absent(&self.daemon)?, "服务路径被占用");
-				symlink(&self.target, &self.daemon)?;
-			}
-			Profile::A => {
-				if absent(&self.parked)? {
-					return real(&self.daemon);
-				}
-				real(&self.parked)?;
-				if linked(&self.daemon, &self.target) {
-					fs::remove_file(&self.daemon)?;
-				}
-				ensure!(absent(&self.daemon)?, "拒绝覆盖已有服务目录");
-				fs::rename(&self.parked, &self.daemon)?;
-			}
-		}
-		Ok(())
-	}
 }
-
-#[derive(PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Origin {
 	daemon: (u64, u64),
 	databases: Vec<(u64, u64)>,
@@ -322,4 +227,81 @@ impl Route {
 			visit,
 		})
 	}
+}
+
+// Each operation has one filesystem effect. A crash can leave the recorded
+// intent either side of that effect. Inverses use the same guarded operations.
+impl Route {
+	fn link_file(&self, owner: Profile, id: Uuid, create: bool) -> Result<()> {
+		let (src, dst) = match owner {
+			Profile::A => (db(&self.a, id), db(&self.b, id)),
+			Profile::B => (db(&self.b, id), db(&self.a, id)),
+		};
+		ensure!(src.is_file() && !src.is_symlink(), "原会话库缺失或被替换");
+		if create {
+			vacant(&dst)?;
+			symlink(src, &dst)?;
+		} else {
+			ensure!(linked(&dst, &src), "拒绝删除未知会话链接");
+			fs::remove_file(&dst)?;
+		}
+		sync_parent(&dst)
+	}
+
+	fn visit_file(&self, create: bool) -> Result<()> {
+		let bytes = serde_json::to_vec(&self.visit)?;
+		if create {
+			let mut tmp =
+				tempfile::NamedTempFile::new_in(self.manifest.parent().context("访问期目录缺失")?)?;
+			tmp.write_all(&bytes)?;
+			tmp.as_file().sync_all()?;
+			tmp.persist_noclobber(&self.manifest)?;
+		} else {
+			ensure!(
+				!self.manifest.is_symlink() && fs::read(&self.manifest)? == bytes,
+				"访问期清单已被替换"
+			);
+			fs::remove_file(&self.manifest)?;
+		}
+		sync_parent(&self.manifest)
+	}
+
+	pub fn mutate(&self, step: Step, undo: bool) -> Result<()> {
+		use Step::*;
+		match (step, undo) {
+			(WriteVisit, false) | (RemoveVisit, true) => self.visit_file(true),
+			(WriteVisit, true) | (RemoveVisit, false) => self.visit_file(false),
+			(Share(id), _) => self.link_file(Profile::A, id, !undo),
+			(Unshare(id), _) => self.link_file(Profile::A, id, undo),
+			(BringBack(id), _) => self.link_file(Profile::B, id, !undo),
+			(ParkA, false) | (RestoreA, true) => {
+				real(&self.daemon)?;
+				ensure!(absent(&self.parked)?, "拒绝覆盖已有暂存目录");
+				fs::rename(&self.daemon, &self.parked)?;
+				sync_parent(&self.daemon)
+			}
+			(RestoreA, false) | (ParkA, true) => {
+				real(&self.parked)?;
+				ensure!(absent(&self.daemon)?, "拒绝覆盖已有服务目录");
+				fs::rename(&self.parked, &self.daemon)?;
+				sync_parent(&self.daemon)
+			}
+			(LinkB, false) | (UnlinkB, true) => {
+				real(&self.target)?;
+				real(&self.parked)?;
+				symlink(&self.target, &self.daemon)?;
+				sync_parent(&self.daemon)
+			}
+			(UnlinkB, false) | (LinkB, true) => {
+				ensure!(self.points_to_b(), "拒绝删除未知服务链接");
+				fs::remove_file(&self.daemon)?;
+				sync_parent(&self.daemon)
+			}
+			(StopSource | StartTarget | ConfirmTarget, _) => anyhow::bail!("服务步骤不修改目录"),
+		}
+	}
+}
+fn sync_parent(path: &Path) -> Result<()> {
+	File::open(path.parent().context("缺少父目录")?)?.sync_all()?;
+	Ok(())
 }
