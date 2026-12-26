@@ -11,3 +11,5 @@
 | [05 双重失败后自动等待原服务](issues/05-auto-recovery.md) | 02 全体空闲切换与失败恢复、03 带回 B 新会话 |
 
 新增 · 2026-12-27-011345 · [自动恢复实现与验收](../../../.scratch/implement-05-auto-recovery.md)
+
+新增 · 2026-12-27-013306 · [06 重启接管](issues/06-restart.md)，直接前置 05。[验收](../../../.scratch/implement-06-restart.md)
