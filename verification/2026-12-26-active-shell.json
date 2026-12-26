@@ -1,0 +1,962 @@
+{
+  "date": "2026-12-26",
+  "timezone": "UTC+8",
+  "version": "1.6.4",
+  "pre_switch_account": "B",
+  "post_switch_account": "A",
+  "restart_command": "agy server restart --wait",
+  "trials": [
+    {
+      "terminal": "T1",
+      "cli_pid": "93897",
+      "id": "43ca2478...103b",
+      "same_conversation_and_process": true,
+      "answer": {
+        "matches": [
+          "T1"
+        ],
+        "correct_previous_receipt": true,
+        "correct_long_receipt": false,
+        "counts": {
+          "COMMITTED": 1,
+          "START": 1,
+          "APPLIED": 1,
+          "COMPLETE": 0,
+          "TERM": 0,
+          "INT": 0,
+          "HUP": 0,
+          "TIMEOUT": 0
+        },
+        "same_id": true,
+        "initial_pid": "93897",
+        "same_process": true
+      },
+      "events": [
+        {
+          "time": "19:32:36",
+          "operation": "COMMITTED",
+          "pid": "40906"
+        },
+        {
+          "time": "19:34:12",
+          "operation": "START",
+          "pid": "51810"
+        },
+        {
+          "time": "19:34:12",
+          "operation": "APPLIED",
+          "pid": "51810"
+        },
+        {
+          "time": "19:45:03",
+          "operation": "RESUMED",
+          "pid": "21305"
+        },
+        {
+          "time": "19:45:46",
+          "operation": "FINALIZED",
+          "pid": "21305"
+        }
+      ],
+      "heartbeat": {
+        "samples": 437,
+        "start": "19:34:12",
+        "last": "19:41:34",
+        "max_gap_s": 2
+      },
+      "original_wait_released_at": "19:42:29",
+      "finish_receipt_matched": true
+    },
+    {
+      "terminal": "T2",
+      "cli_pid": "18246",
+      "id": "fbc63aed...5b24",
+      "same_conversation_and_process": true,
+      "answer": {
+        "matches": [
+          "T2"
+        ],
+        "correct_previous_receipt": true,
+        "correct_long_receipt": false,
+        "counts": {
+          "COMMITTED": 1,
+          "START": 1,
+          "APPLIED": 1,
+          "COMPLETE": 0,
+          "TERM": 0,
+          "INT": 0,
+          "HUP": 0,
+          "TIMEOUT": 0
+        },
+        "same_id": true,
+        "initial_pid": "18246",
+        "same_process": true
+      },
+      "events": [
+        {
+          "time": "19:32:50",
+          "operation": "COMMITTED",
+          "pid": "41979"
+        },
+        {
+          "time": "19:34:12",
+          "operation": "START",
+          "pid": "51816"
+        },
+        {
+          "time": "19:34:12",
+          "operation": "APPLIED",
+          "pid": "51816"
+        },
+        {
+          "time": "19:45:03",
+          "operation": "RESUMED",
+          "pid": "21312"
+        },
+        {
+          "time": "19:45:14",
+          "operation": "FINALIZED",
+          "pid": "21312"
+        }
+      ],
+      "heartbeat": {
+        "samples": 437,
+        "start": "19:34:12",
+        "last": "19:41:34",
+        "max_gap_s": 2
+      },
+      "original_wait_released_at": "19:42:17",
+      "finish_receipt_matched": true
+    },
+    {
+      "terminal": "T3",
+      "cli_pid": "18251",
+      "id": "d11a9e7a...9291",
+      "same_conversation_and_process": true,
+      "answer": {
+        "matches": [
+          "T3"
+        ],
+        "correct_previous_receipt": true,
+        "correct_long_receipt": false,
+        "counts": {
+          "COMMITTED": 1,
+          "START": 1,
+          "APPLIED": 1,
+          "COMPLETE": 0,
+          "TERM": 0,
+          "INT": 0,
+          "HUP": 0,
+          "TIMEOUT": 0
+        },
+        "same_id": true,
+        "initial_pid": "18251",
+        "same_process": true
+      },
+      "events": [
+        {
+          "time": "19:32:36",
+          "operation": "COMMITTED",
+          "pid": "40911"
+        },
+        {
+          "time": "19:34:12",
+          "operation": "START",
+          "pid": "51822"
+        },
+        {
+          "time": "19:34:12",
+          "operation": "APPLIED",
+          "pid": "51822"
+        },
+        {
+          "time": "19:45:03",
+          "operation": "RESUMED",
+          "pid": "21325"
+        },
+        {
+          "time": "19:45:20",
+          "operation": "FINALIZED",
+          "pid": "21325"
+        }
+      ],
+      "heartbeat": {
+        "samples": 437,
+        "start": "19:34:12",
+        "last": "19:41:34",
+        "max_gap_s": 2
+      },
+      "original_wait_released_at": "19:42:22",
+      "finish_receipt_matched": true
+    }
+  ],
+  "timeline_columns": [
+    "local_time",
+    "stage",
+    "external_login",
+    "server_pid",
+    "authenticated",
+    "active_turns",
+    "tcp_connected",
+    "tui_states"
+  ],
+  "timeline": [
+    [
+      "19:34:23",
+      "watch",
+      "B",
+      "38929",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "working",
+        "working",
+        "working"
+      ]
+    ],
+    [
+      "19:34:27",
+      "watch",
+      "B",
+      "38929",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "working",
+        "working",
+        "idle"
+      ]
+    ],
+    [
+      "19:34:30",
+      "watch",
+      "B",
+      "38929",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "working",
+        "idle"
+      ]
+    ],
+    [
+      "19:34:33",
+      "watch",
+      "B",
+      "38929",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:28",
+      "watch",
+      "B",
+      "38929",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:31",
+      "watch",
+      "B",
+      "38929",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:34",
+      "watch",
+      "?",
+      "38929",
+      false,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:38",
+      "watch",
+      "?",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:41",
+      "watch",
+      "?",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:45",
+      "watch",
+      "?",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:48",
+      "watch",
+      "?",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:52",
+      "watch",
+      "?",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:56",
+      "watch",
+      "?",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:41:59",
+      "watch",
+      "?",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:03",
+      "watch",
+      "?",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:06",
+      "watch",
+      "A",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:08",
+      "request",
+      "A",
+      "38929",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:10",
+      "pending",
+      "A",
+      null,
+      false,
+      null,
+      [
+        false,
+        false,
+        false
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:13",
+      "pending",
+      "A",
+      null,
+      false,
+      null,
+      [
+        false,
+        false,
+        false
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:15",
+      "pending",
+      "A",
+      "94439",
+      true,
+      "0",
+      [
+        false,
+        false,
+        false
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:17",
+      "pending",
+      "A",
+      "94439",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:20",
+      "pending",
+      "A",
+      "94439",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:22",
+      "pending",
+      "A",
+      "94439",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:24",
+      "pending",
+      "A",
+      "94439",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:27",
+      "pending",
+      "A",
+      "94439",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:29",
+      "pending",
+      "A",
+      "94439",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:42:32",
+      "reconnect",
+      "A",
+      "94439",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:45:07",
+      "control-init",
+      "A",
+      "94439",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "working",
+        "working",
+        "working"
+      ]
+    ],
+    [
+      "19:45:10",
+      "control-wait",
+      "A",
+      "94439",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "working",
+        "working",
+        "working"
+      ]
+    ],
+    [
+      "19:45:14",
+      "control-wait",
+      "A",
+      "94439",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "working",
+        "working",
+        "working"
+      ]
+    ],
+    [
+      "19:45:17",
+      "control-wait",
+      "A",
+      "94439",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "working",
+        "working",
+        "working"
+      ]
+    ],
+    [
+      "19:45:20",
+      "control-wait",
+      "A",
+      "94439",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "working",
+        "working"
+      ]
+    ],
+    [
+      "19:45:22",
+      "control-wait",
+      "A",
+      "94439",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "working",
+        "working"
+      ]
+    ],
+    [
+      "19:45:28",
+      "control-wait",
+      "A",
+      "94439",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "working",
+        "working"
+      ]
+    ],
+    [
+      "19:45:40",
+      "control-wait",
+      "A",
+      "94439",
+      true,
+      "1",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:45:43",
+      "control-wait",
+      "A",
+      "94439",
+      true,
+      "1",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:45:45",
+      "control-wait",
+      "A",
+      "94439",
+      true,
+      "1",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:45:48",
+      "control-after",
+      "A",
+      "94439",
+      true,
+      "1",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "working",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:45:51",
+      "control-after",
+      "A",
+      null,
+      false,
+      null,
+      [
+        false,
+        false,
+        false
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:45:54",
+      "control-after",
+      "A",
+      null,
+      false,
+      null,
+      [
+        false,
+        false,
+        false
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:45:57",
+      "control-after",
+      "A",
+      "32205",
+      true,
+      "0",
+      [
+        false,
+        false,
+        false
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ],
+    [
+      "19:45:59",
+      "control-after",
+      "A",
+      "32205",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        "idle",
+        "idle",
+        "idle"
+      ]
+    ]
+  ],
+  "control_observation": "Restart printed Waiting for 3 active conversations, then drain progress 1 and 0."
+}

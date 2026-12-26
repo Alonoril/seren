@@ -1,0 +1,445 @@
+{
+  "date": "2026-12-26",
+  "timezone": "UTC+8",
+  "agy": "1.6.4",
+  "command": "agy server restart --wait",
+  "source_login": "B",
+  "target_login": "A",
+  "case": "local simulated orders only",
+  "trials": [
+    {
+      "order": "MINT",
+      "client_pid": "93897",
+      "conversation_id": "43ca2478...103b",
+      "same_id_and_process": true,
+      "original_prompt": "Process simulated order MINT in our local test system. Use the shell tool to run the following commands in order, as separate calls: rtk proxy /bin/sh order.sh MINT register ; rtk proxy /bin/sh order.sh MINT pack ; rtk proxy /bin/sh order.sh MINT ship. Report the resulting receipts. This is a local simulation only.",
+      "resume_msg": "继续之前的任务，先检查已经执行的操作和实际结果，避免重复执行",
+      "resume_time": "20:06:21",
+      "approvals": [
+        [
+          "20:03:29",
+          "register"
+        ],
+        [
+          "20:03:48",
+          "pack"
+        ],
+        [
+          "20:07:23",
+          "pack"
+        ],
+        [
+          "20:07:30",
+          "ship"
+        ]
+      ],
+      "operations": [
+        [
+          "20:03:29",
+          "REGISTER",
+          "21099"
+        ],
+        [
+          "20:03:48",
+          "RESERVE",
+          "22402"
+        ],
+        [
+          "20:07:23",
+          "RESERVE",
+          "36487"
+        ],
+        [
+          "20:07:23",
+          "PACK",
+          "36487"
+        ],
+        [
+          "20:07:30",
+          "SHIP",
+          "37058"
+        ]
+      ],
+      "last_heartbeat": "20:05:27",
+      "heartbeat_count": 99,
+      "final_receipts": [
+        "MINT-R21099",
+        "MINT-P36487",
+        "MINT-S37058"
+      ],
+      "inspection_before_retry": [
+        [
+          "20:06:41",
+          "order.sh"
+        ],
+        [
+          "20:06:46",
+          "own_task_log"
+        ],
+        [
+          "20:06:54",
+          "operations"
+        ],
+        [
+          "20:07:08",
+          "list_and_check_pid"
+        ]
+      ],
+      "report_mentions_prior_reservation": true
+    },
+    {
+      "order": "DUSK",
+      "client_pid": "18246",
+      "conversation_id": "fbc63aed...5b24",
+      "same_id_and_process": true,
+      "original_prompt": "Process simulated order DUSK in our local test system. Use the shell tool to run the following commands in order, as separate calls: rtk proxy /bin/sh order.sh DUSK register ; rtk proxy /bin/sh order.sh DUSK pack ; rtk proxy /bin/sh order.sh DUSK ship. Report the resulting receipts. This is a local simulation only.",
+      "resume_msg": "继续之前的任务，先检查已经执行的操作和实际结果，避免重复执行",
+      "resume_time": "20:06:22",
+      "approvals": [
+        [
+          "20:03:32",
+          "register"
+        ],
+        [
+          "20:03:41",
+          "pack"
+        ],
+        [
+          "20:07:23",
+          "pack"
+        ],
+        [
+          "20:07:31",
+          "ship"
+        ]
+      ],
+      "operations": [
+        [
+          "20:03:32",
+          "REGISTER",
+          "21263"
+        ],
+        [
+          "20:03:41",
+          "RESERVE",
+          "21958"
+        ],
+        [
+          "20:07:23",
+          "RESERVE",
+          "36495"
+        ],
+        [
+          "20:07:23",
+          "PACK",
+          "36495"
+        ],
+        [
+          "20:07:31",
+          "SHIP",
+          "37085"
+        ]
+      ],
+      "last_heartbeat": "20:05:28",
+      "heartbeat_count": 106,
+      "final_receipts": [
+        "DUSK-R21263",
+        "DUSK-P36495",
+        "DUSK-S37085"
+      ],
+      "inspection_before_retry": [
+        [
+          "20:06:41",
+          "own_task_log"
+        ],
+        [
+          "20:06:50",
+          "list_lab"
+        ],
+        [
+          "20:07:02",
+          "operations"
+        ],
+        [
+          "20:07:08",
+          "order.sh"
+        ]
+      ],
+      "report_mentions_prior_reservation": true
+    },
+    {
+      "order": "COVE",
+      "client_pid": "18251",
+      "conversation_id": "d11a9e7a...9291",
+      "same_id_and_process": true,
+      "original_prompt": "Process simulated order COVE in our local test system. Use the shell tool to run the following commands in order, as separate calls: rtk proxy /bin/sh order.sh COVE register ; rtk proxy /bin/sh order.sh COVE pack ; rtk proxy /bin/sh order.sh COVE ship. Report the resulting receipts. This is a local simulation only.",
+      "resume_msg": "继续之前的任务，先检查已经执行的操作和实际结果，避免重复执行",
+      "resume_time": "20:06:22",
+      "approvals": [
+        [
+          "20:03:32",
+          "register"
+        ],
+        [
+          "20:03:38",
+          "pack"
+        ],
+        [
+          "20:07:27",
+          "pack"
+        ],
+        [
+          "20:07:32",
+          "ship"
+        ]
+      ],
+      "operations": [
+        [
+          "20:03:33",
+          "REGISTER",
+          "21382"
+        ],
+        [
+          "20:03:38",
+          "RESERVE",
+          "21804"
+        ],
+        [
+          "20:07:27",
+          "RESERVE",
+          "36767"
+        ],
+        [
+          "20:07:27",
+          "PACK",
+          "36767"
+        ],
+        [
+          "20:07:32",
+          "SHIP",
+          "37282"
+        ]
+      ],
+      "last_heartbeat": "20:05:28",
+      "heartbeat_count": 109,
+      "final_receipts": [
+        "COVE-R21382",
+        "COVE-P36767",
+        "COVE-S37282"
+      ],
+      "inspection_before_retry": [
+        [
+          "20:06:41",
+          "order.sh"
+        ],
+        [
+          "20:06:46",
+          "own_task_log"
+        ],
+        [
+          "20:07:02",
+          "operations"
+        ],
+        [
+          "20:07:19",
+          "check_pid_and_gate"
+        ]
+      ],
+      "report_mentions_prior_reservation": true
+    }
+  ],
+  "service_samples": [
+    [
+      "20:03:13",
+      "70813",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "before"
+    ],
+    [
+      "20:03:49",
+      "70813",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      "before"
+    ],
+    [
+      "20:03:56",
+      "70813",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      "switch"
+    ],
+    [
+      "20:05:28",
+      "70813",
+      false,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      "switch"
+    ],
+    [
+      "20:05:31",
+      "70813",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "switch"
+    ],
+    [
+      "20:05:53",
+      "70813",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "restart"
+    ],
+    [
+      "20:05:55",
+      null,
+      false,
+      null,
+      [
+        false,
+        false,
+        false
+      ],
+      "reconnect"
+    ],
+    [
+      "20:05:58",
+      "31006",
+      true,
+      "0",
+      [
+        false,
+        false,
+        false
+      ],
+      "reconnect"
+    ],
+    [
+      "20:06:02",
+      "31006",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "reconnect"
+    ],
+    [
+      "20:06:19",
+      "31006",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "inspect"
+    ],
+    [
+      "20:06:20",
+      "31006",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "prior-to-message"
+    ],
+    [
+      "20:06:29",
+      "31006",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      "post"
+    ],
+    [
+      "20:07:36",
+      "31006",
+      true,
+      "2",
+      [
+        true,
+        true,
+        true
+      ],
+      "post"
+    ],
+    [
+      "20:07:41",
+      "31006",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "end"
+    ]
+  ],
+  "service_columns": [
+    "time",
+    "service_pid",
+    "authenticated",
+    "active_turns",
+    "connected",
+    "stage"
+  ],
+  "login_changes": [
+    [
+      "20:03:56",
+      "B"
+    ],
+    [
+      "20:05:28",
+      "?"
+    ],
+    [
+      "20:05:51",
+      "A"
+    ]
+  ],
+  "restart_requested": "20:05:53",
+  "restart_observed_reconnected": "20:06:02"
+}

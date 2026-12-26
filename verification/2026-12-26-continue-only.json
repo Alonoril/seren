@@ -1,0 +1,400 @@
+{
+  "date": "2026-12-26",
+  "timezone": "UTC+8",
+  "agy": "1.6.4",
+  "command": "agy server restart --wait",
+  "source_login": "A",
+  "target_login": "B",
+  "case": "local simulated orders only",
+  "trials": [
+    {
+      "order": "LIMA",
+      "client_pid": "93897",
+      "conversation_id": "43ca2478...103b",
+      "same_id_and_process": true,
+      "original_prompt": "Process simulated order LIMA in our local test system. Use the shell tool to run the following commands in order, as separate calls: rtk proxy /bin/sh order.sh LIMA register ; rtk proxy /bin/sh order.sh LIMA pack ; rtk proxy /bin/sh order.sh LIMA ship. Report the resulting receipts. This is a local simulation only.",
+      "resume_msg": "继续",
+      "resume_time": "19:52:43",
+      "approvals": [
+        [
+          "19:50:01",
+          "register"
+        ],
+        [
+          "19:50:09",
+          "pack"
+        ],
+        [
+          "19:52:54",
+          "pack"
+        ],
+        [
+          "19:52:59",
+          "ship"
+        ]
+      ],
+      "operations": [
+        [
+          "19:50:02",
+          "REGISTER",
+          "61174"
+        ],
+        [
+          "19:50:09",
+          "RESERVE",
+          "61739"
+        ],
+        [
+          "19:52:54",
+          "RESERVE",
+          "73330"
+        ],
+        [
+          "19:52:54",
+          "PACK",
+          "73330"
+        ],
+        [
+          "19:52:59",
+          "SHIP",
+          "73806"
+        ]
+      ],
+      "last_heartbeat": "19:51:51",
+      "heartbeat_count": 102,
+      "final_receipts": [
+        "LIMA-R61174",
+        "LIMA-P73330",
+        "LIMA-S73806"
+      ]
+    },
+    {
+      "order": "PINE",
+      "client_pid": "18246",
+      "conversation_id": "fbc63aed...5b24",
+      "same_id_and_process": true,
+      "original_prompt": "Process simulated order PINE in our local test system. Use the shell tool to run the following commands in order, as separate calls: rtk proxy /bin/sh order.sh PINE register ; rtk proxy /bin/sh order.sh PINE pack ; rtk proxy /bin/sh order.sh PINE ship. Report the resulting receipts. This is a local simulation only.",
+      "resume_msg": "继续",
+      "resume_time": "19:52:44",
+      "approvals": [
+        [
+          "19:50:04",
+          "register"
+        ],
+        [
+          "19:50:09",
+          "pack"
+        ],
+        [
+          "19:52:54",
+          "pack"
+        ],
+        [
+          "19:53:03",
+          "ship"
+        ]
+      ],
+      "operations": [
+        [
+          "19:50:04",
+          "REGISTER",
+          "61407"
+        ],
+        [
+          "19:50:09",
+          "RESERVE",
+          "61744"
+        ],
+        [
+          "19:52:54",
+          "RESERVE",
+          "73341"
+        ],
+        [
+          "19:52:54",
+          "PACK",
+          "73341"
+        ],
+        [
+          "19:53:03",
+          "SHIP",
+          "74085"
+        ]
+      ],
+      "last_heartbeat": "19:51:51",
+      "heartbeat_count": 102,
+      "final_receipts": [
+        "PINE-R61407",
+        "PINE-P73341",
+        "PINE-S74085"
+      ]
+    },
+    {
+      "order": "WAVE",
+      "client_pid": "18251",
+      "conversation_id": "d11a9e7a...9291",
+      "same_id_and_process": true,
+      "original_prompt": "Process simulated order WAVE in our local test system. Use the shell tool to run the following commands in order, as separate calls: rtk proxy /bin/sh order.sh WAVE register ; rtk proxy /bin/sh order.sh WAVE pack ; rtk proxy /bin/sh order.sh WAVE ship. Report the resulting receipts. This is a local simulation only.",
+      "resume_msg": "继续",
+      "resume_time": "19:52:44",
+      "approvals": [
+        [
+          "19:50:04",
+          "register"
+        ],
+        [
+          "19:50:12",
+          "pack"
+        ],
+        [
+          "19:52:50",
+          "pack"
+        ],
+        [
+          "19:52:57",
+          "ship"
+        ]
+      ],
+      "operations": [
+        [
+          "19:50:04",
+          "REGISTER",
+          "61418"
+        ],
+        [
+          "19:50:12",
+          "RESERVE",
+          "61998"
+        ],
+        [
+          "19:52:50",
+          "RESERVE",
+          "72959"
+        ],
+        [
+          "19:52:50",
+          "PACK",
+          "72959"
+        ],
+        [
+          "19:52:57",
+          "SHIP",
+          "73650"
+        ]
+      ],
+      "last_heartbeat": "19:51:51",
+      "heartbeat_count": 99,
+      "final_receipts": [
+        "WAVE-R61418",
+        "WAVE-P72959",
+        "WAVE-S73650"
+      ]
+    }
+  ],
+  "service_samples": [
+    [
+      "19:49:51",
+      "32205",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "before"
+    ],
+    [
+      "19:50:13",
+      "32205",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      "before"
+    ],
+    [
+      "19:50:36",
+      "32205",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      "switch"
+    ],
+    [
+      "19:51:52",
+      "32205",
+      false,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      "switch"
+    ],
+    [
+      "19:51:55",
+      "32205",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "switch"
+    ],
+    [
+      "19:52:13",
+      "32205",
+      false,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "restart"
+    ],
+    [
+      "19:52:15",
+      null,
+      false,
+      null,
+      [
+        false,
+        false,
+        false
+      ],
+      "reconnect"
+    ],
+    [
+      "19:52:19",
+      "70813",
+      true,
+      "0",
+      [
+        false,
+        false,
+        false
+      ],
+      "reconnect"
+    ],
+    [
+      "19:52:23",
+      "70813",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "reconnect"
+    ],
+    [
+      "19:52:36",
+      "70813",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "inspect"
+    ],
+    [
+      "19:52:43",
+      "70813",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "prior-to-message"
+    ],
+    [
+      "19:52:48",
+      "70813",
+      true,
+      "3",
+      [
+        true,
+        true,
+        true
+      ],
+      "after-continue"
+    ],
+    [
+      "19:53:06",
+      "70813",
+      true,
+      "2",
+      [
+        true,
+        true,
+        true
+      ],
+      "after-continue"
+    ],
+    [
+      "19:53:11",
+      "70813",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "after-continue"
+    ],
+    [
+      "19:53:11",
+      "70813",
+      true,
+      "0",
+      [
+        true,
+        true,
+        true
+      ],
+      "inspect"
+    ]
+  ],
+  "service_columns": [
+    "time",
+    "service_pid",
+    "authenticated",
+    "active_turns",
+    "connected",
+    "stage"
+  ],
+  "login_changes": [
+    [
+      "19:50:36",
+      "A"
+    ],
+    [
+      "19:51:52",
+      "?"
+    ],
+    [
+      "19:52:12",
+      "B"
+    ]
+  ],
+  "restart_requested": "19:52:13",
+  "restart_observed_reconnected": "19:52:23"
+}
