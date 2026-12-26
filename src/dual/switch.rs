@@ -25,7 +25,7 @@ struct Change<'a> {
 	from: Profile,
 	to: Profile,
 	clients: Clients,
-	started: bool,
+	started: Option<u32>,
 }
 
 impl DualProbe {
@@ -68,7 +68,7 @@ impl DualProbe {
 			from,
 			to,
 			clients,
-			started: false,
+			started: None,
 		};
 		match change.apply() {
 			Ok(report) => Ok(report),
@@ -87,7 +87,7 @@ impl Change<'_> {
 	fn status(&self, p: Profile) -> Result<Option<Live>> {
 		self.probe.cli(p).service(&self.probe.directory)
 	}
-	fn control(&self, p: Profile, action: &str) -> Result<()> {
+	fn control(&self, p: Profile, action: &str) -> Result<Option<u32>> {
 		self.probe.cli(p).control(&self.probe.directory, action)
 	}
 	fn stop(&self, p: Profile) -> Result<()> {
@@ -104,8 +104,7 @@ impl Change<'_> {
 			self.route.point(Profile::A)?;
 		}
 		ensure!(self.status(self.to)?.is_none(), "目标服务状态发生变化");
-		self.started = true;
-		self.control(self.to, "start")?;
+		self.started = self.control(self.to, "start")?;
 		self.route.point(self.to)?;
 		let result = self.confirm(self.to)?;
 		if self.to == Profile::A {
@@ -117,6 +116,9 @@ impl Change<'_> {
 		let deadline = Instant::now() + Duration::from_secs(25);
 		let server = loop {
 			let live = self.status(p)?.context("目标服务未启动")?;
+			if p == self.to {
+				ensure!(Some(live.pid) == self.started, "目标服务进程变化");
+			}
 			live.idle()?;
 			match live.clients(self.route.base(p)) {
 				Ok(current) if current == self.clients => break live,
@@ -138,17 +140,24 @@ impl Change<'_> {
 		})
 	}
 	fn restore(&self) -> Result<SwitchReport> {
-		if self.started
+		// Before restoring A's real directory its discovery path still refers to B.
+		if !(self.to == Profile::A && self.route.points_to_b())
 			&& let Some(target) = self.status(self.to)?
 		{
+			ensure!(
+				self.started == Some(target.pid),
+				"目标服务归属不明，保留现场"
+			);
 			target.idle()?;
 			self.stop(self.to)?;
 		}
 		self.route.point(self.from)?;
-		self.route.undo()?;
+		let cleanup = self.route.undo();
 		if self.status(self.from)?.is_none() {
 			self.control(self.from, "start")?;
 		}
-		self.confirm(self.from)
+		let report = self.confirm(self.from)?;
+		cleanup.context("来源服务已连接，但临时路径未完全恢复")?;
+		Ok(report)
 	}
 }

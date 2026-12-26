@@ -175,3 +175,80 @@ fn conflicting_new_session_keeps_b_running() {
 		"A"
 	);
 }
+
+#[test]
+fn never_stop_an_unowned_or_busy_target() {
+	for marker in ["external-B", "busy-B"] {
+		let f = Fixture::new();
+		f.flag(marker);
+		let err = f.switch("B");
+		assert!(!err.status.success());
+		assert!(String::from_utf8_lossy(&err.stderr).contains("恢复未确认"));
+		assert_eq!(f.server(), "B");
+		assert!(f.link().is_symlink());
+	}
+}
+
+#[test]
+fn lost_client_after_initial_reconnect_triggers_verified_rollback() {
+	let f = Fixture::new();
+	f.flag("drop");
+	let err = f.switch("B");
+	assert!(!err.status.success());
+	assert!(String::from_utf8_lossy(&err.stderr).contains("已恢复原账号 A"));
+	f.original();
+}
+
+#[test]
+fn all_terminals_closed_still_returns_the_new_history() {
+	let f = Fixture::new();
+	assert!(f.switch("B").status.success());
+	fs::write(f.b.join("conversations").join(NEW), "closed").unwrap();
+	f.flag("closed");
+	let out = f.switch("A");
+	assert!(
+		out.status.success(),
+		"{}",
+		String::from_utf8_lossy(&out.stderr)
+	);
+	assert_eq!(
+		fs::read_to_string(f.a.join("conversations").join(NEW)).unwrap(),
+		"closed"
+	);
+	f.original();
+}
+
+#[test]
+fn an_open_b_session_stays_accessible_on_later_visits_without_a_link_cycle() {
+	let f = Fixture::new();
+	assert!(f.switch("B").status.success());
+	fs::write(f.b.join("conversations").join(NEW), "active").unwrap();
+	fs::write(f.root.path().join("other-id"), NEW.trim_end_matches(".db")).unwrap();
+	for target in ["A", "B", "A"] {
+		let out = f.switch(target);
+		assert!(
+			out.status.success(),
+			"{}",
+			String::from_utf8_lossy(&out.stderr)
+		);
+		assert_eq!(
+			fs::read_to_string(f.a.join("conversations").join(NEW)).unwrap(),
+			"active"
+		);
+		assert!(!f.b.join("conversations").join(NEW).is_symlink());
+	}
+}
+#[test]
+fn unknown_terminal_evidence_and_private_history_block_before_stop() {
+	let f = Fixture::new();
+	fs::write(f.root.path().join("other-id"), "not-a-uuid").unwrap();
+	assert!(!f.switch("B").status.success());
+	assert!(!f.root.path().join("stopped").exists());
+	fs::remove_file(f.root.path().join("other-id")).unwrap();
+	fs::write(f.b.join("conversations").join(OLD), "private").unwrap();
+	assert!(f.switch("B").status.success());
+	fs::write(f.root.path().join("other-id"), OLD.trim_end_matches(".db")).unwrap();
+	assert!(!f.switch("A").status.success());
+	assert_eq!(f.server(), "B");
+	assert!(!f.a.join("conversations").join(OLD).exists());
+}

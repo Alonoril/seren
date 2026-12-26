@@ -3,7 +3,7 @@ use std::{
 	time::{SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::Agy;
@@ -43,38 +43,7 @@ pub struct QuotaGroup {
 	pub buckets: Vec<Window>,
 }
 
-#[derive(PartialEq)]
-pub(crate) struct Server {
-	pub(crate) pid: u32,
-	pub(crate) active: u32,
-}
-
 impl Agy {
-	pub(crate) fn server(&self, dir: &Path) -> Result<Server> {
-		let out = self.command(dir)?.args(["server", "status"]).output()?;
-		ensure!(out.status.success(), "无法确认 agy server 状态");
-		let text = std::str::from_utf8(&out.stdout)?;
-		let field = |key: &str| -> Result<&str> {
-			let mut it = text
-				.lines()
-				.filter_map(|l| l.strip_prefix(key))
-				.map(str::trim);
-			let value = it.next().context("服务状态缺少必要字段")?;
-			ensure!(it.next().is_none(), "服务状态字段存在歧义");
-			Ok(value)
-		};
-		ensure!(
-			field("Status:")? == "running" && field("Auth:")? == "ok",
-			"没有可确认的已认证服务"
-		);
-		let pid = field("PID:")?.parse()?;
-		ensure!(pid > 0, "服务进程无效");
-		Ok(Server {
-			pid,
-			active: field("Active turns:")?.parse()?,
-		})
-	}
-
 	pub(crate) fn read_quota(&self, dir: &Path) -> Result<Snapshot> {
 		let out = self.command(dir)?.args(["usage", "--json"]).output()?;
 		ensure!(out.status.success(), "官方额度查询失败");

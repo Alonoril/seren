@@ -194,6 +194,10 @@ impl DualProbe {
 	pub fn during_task(&self) -> Result<Overlap> {
 		let _lock = self.lock()?;
 		let pair = self.pair()?;
+		ensure!(
+			!self.directory.join(".seren-visit.json").try_exists()?,
+			"当前不是已确认的 A 服务"
+		);
 		let before = self.a.server(&self.directory)?;
 		ensure!(before.active > 0, "A 没有正在执行的共享任务");
 		let quota = self.b.read_quota(&self.directory)?;

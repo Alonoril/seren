@@ -50,6 +50,7 @@ case "$*" in
  'server status')
     echo 'Status: running'
     echo 'PID: 777'
+    echo 'Address: http://127.0.0.1:55555'
     echo 'Auth: ok'
     echo "Active turns: $(cat "$root/turns")" ;;
  'usage --json')

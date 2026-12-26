@@ -8,10 +8,15 @@ pub(super) struct Live {
 	pub pid: u32,
 	port: u16,
 	authenticated: bool,
-	active: u32,
+	pub(super) active: u32,
 }
 
 impl Agy {
+	pub(super) fn server(&self, dir: &Path) -> Result<Live> {
+		let live = self.service(dir)?.context("没有运行中的服务")?;
+		ensure!(live.authenticated, "没有可确认的已认证服务");
+		Ok(live)
+	}
 	pub(super) fn service(&self, cwd: &Path) -> Result<Option<Live>> {
 		let out = self.command(cwd)?.args(["server", "status"]).output()?;
 		ensure!(out.status.success(), "无法确认服务状态");
@@ -43,10 +48,24 @@ impl Agy {
 		}))
 	}
 
-	pub(super) fn control(&self, cwd: &Path, action: &str) -> Result<()> {
+	pub(super) fn control(&self, cwd: &Path, action: &str) -> Result<Option<u32>> {
 		let out = self.command(cwd)?.args(["server", action]).output()?;
 		ensure!(out.status.success(), "agy server {action} 执行失败");
-		Ok(())
+		if action == "stop" {
+			return Ok(None);
+		}
+		let stdout = std::str::from_utf8(&out.stdout)?;
+		let pid = stdout
+			.lines()
+			.find_map(|l| {
+				l.strip_prefix("Shared CLI server started (pid ")?
+					.split_once(',')?
+					.0
+					.parse::<u32>()
+					.ok()
+			})
+			.context("无法核实本次启动的 PID")?;
+		Ok(Some(pid))
 	}
 }
 
@@ -79,7 +98,26 @@ impl Live {
 			&format!("-iTCP:{}", self.port),
 			"-sTCP:ESTABLISHED",
 			"-Fpcn",
-		]))?;
+		]));
+		let raw = match raw {
+			Ok(raw) => raw,
+			Err(_) => {
+				// lsof returns 1 both for no matches and for errors. Verify a lone listener.
+				let all = observe(Command::new("lsof").args([
+					"-nP",
+					&format!("-iTCP:{}", self.port),
+					"-FpcnT",
+				]))?;
+				let expected = format!("p{}\ncagy\nn127.0.0.1:{}\nTST=LISTEN", self.pid, self.port);
+				let fields = all
+					.lines()
+					.filter(|l| l.starts_with(['p', 'c', 'n']) || l.starts_with("TST="))
+					.collect::<Vec<_>>()
+					.join("\n");
+				ensure!(fields == expected, "无法确认服务没有客户端");
+				return Ok(BTreeSet::new());
+			}
+		};
 		let mut pid = None;
 		let mut clients = BTreeSet::new();
 		let mut incoming = BTreeSet::new();

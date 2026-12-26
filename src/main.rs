@@ -36,7 +36,9 @@ fn dual(home: &Path, action: &str, work: HostWork, target: Option<Profile>) -> R
 			})?;
 			return Ok(());
 		}
-		_ => bail!("seren dual status | login-b | overlap | roundtrip | conversation"),
+		_ => bail!(
+			"seren dual status | login-b | quota A|B | switch A|B --idle-checked | overlap | roundtrip | conversation"
+		),
 	};
 	println!("{}", serde_json::to_string_pretty(&result)?);
 	Ok(())
@@ -90,7 +92,7 @@ fn main() -> Result<()> {
 			println!("两轮随机标记和顺序规则均匹配。此结果仅覆盖本次对话样本。");
 		}
 		_ => bail!(
-			"用法：seren prepare、seren resume <实验 ID> 或 seren dual status | login-b | overlap | roundtrip | conversation"
+			"用法：seren prepare、seren resume <实验 ID> 或 seren dual status | login-b | quota A|B | switch A|B --idle-checked | overlap | roundtrip | conversation"
 		),
 	}
 	Ok(())

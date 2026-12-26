@@ -239,6 +239,9 @@ impl Route {
 		Ok(())
 	}
 
+	pub fn points_to_b(&self) -> bool {
+		linked(&self.daemon, &self.target)
+	}
 	pub fn point(&self, p: Profile) -> Result<()> {
 		match p {
 			Profile::B => {
