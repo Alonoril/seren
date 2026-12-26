@@ -1,13 +1,42 @@
-use std::{env, path::PathBuf};
+use std::{
+	env,
+	fs::DirBuilder,
+	os::unix::fs::DirBuilderExt,
+	path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result, bail, ensure};
-use seren::{Agy, Probe};
+use seren::{Agy, DualProbe, Probe};
+
+fn dual(home: &Path, action: &str) -> Result<()> {
+	let b = home.join("Library/Application Support/Seren/profiles/B");
+	DirBuilder::new().recursive(true).mode(0o700).create(&b)?;
+	ensure!(!b.is_symlink(), "拒绝将符号链接作为 B 目录");
+	let probe = DualProbe::new(Agy::default(), b);
+	let result = match action {
+		"status" => serde_json::to_value(probe.status()?)?,
+		"login-b" => serde_json::to_value(probe.login_b()?)?,
+		"overlap" => serde_json::to_value(probe.during_task()?)?,
+		"conversation" => serde_json::json!({
+			"scope":"isolated_headless_processes",
+			"conversation_id":probe.conversation_trip()?
+		}),
+		"roundtrip" => {
+			serde_json::json!({"scope":"new_cli_processes_only","profiles":["A","B","A"],"quota":probe.round_trip()?})
+		}
+		_ => bail!("seren dual status | login-b | overlap | roundtrip | conversation"),
+	};
+	println!("{}", serde_json::to_string_pretty(&result)?);
+	Ok(())
+}
 
 fn main() -> Result<()> {
 	let home = env::var_os("HOME").context("缺少 HOME")?;
-	let probe = Probe::new(PathBuf::from(home).join("agents-tmp/seren"), Agy::default());
+	let home = PathBuf::from(home);
+	let probe = Probe::new(home.join("agents-tmp/seren"), Agy::default());
 	let args: Vec<_> = env::args().skip(1).collect();
 	match args.as_slice() {
+		[group, action] if group == "dual" => dual(&home, action)?,
 		[action] if action == "prepare" => {
 			let (run, receipt) = probe.prepare()?;
 			println!(
@@ -28,7 +57,9 @@ fn main() -> Result<()> {
 			);
 			println!("两轮随机标记和顺序规则均匹配。此结果仅覆盖本次对话样本。");
 		}
-		_ => bail!("用法：seren prepare 或 seren resume <实验 ID>"),
+		_ => bail!(
+			"用法：seren prepare、seren resume <实验 ID> 或 seren dual status | login-b | overlap | roundtrip | conversation"
+		),
 	}
 	Ok(())
 }

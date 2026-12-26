@@ -1,7 +1,7 @@
 use std::{
 	env,
 	ffi::OsString,
-	path::Path,
+	path::{Path, PathBuf},
 	process::{Command, Output, Stdio},
 };
 
@@ -17,6 +17,7 @@ const TOOL_POLICY: &str = r#"{
 #[derive(Clone)]
 pub struct Agy {
 	executable: OsString,
+	home: Option<PathBuf>,
 }
 
 impl Default for Agy {
@@ -30,10 +31,18 @@ impl Agy {
 	pub fn new(executable: impl Into<OsString>) -> Self {
 		Self {
 			executable: executable.into(),
+			home: None,
 		}
 	}
 
-	fn command(&self, directory: &Path) -> Result<Command> {
+	pub(crate) fn in_home(&self, home: PathBuf) -> Self {
+		Self {
+			executable: self.executable.clone(),
+			home: Some(home),
+		}
+	}
+
+	pub(crate) fn command(&self, directory: &Path) -> Result<Command> {
 		for key in [
 			"GEMINI_API_KEY",
 			"AGY_ADC_AUTH",
@@ -46,16 +55,35 @@ impl Agy {
 			);
 		}
 		let mut cmd = Command::new(&self.executable);
+		if let Some(home) = &self.home {
+			ensure!(home.is_absolute() && home.is_dir(), "缺少独立的 B 目录");
+			cmd.env("HOME", home)
+				.env("XDG_CONFIG_HOME", home.join("config"))
+				.env("XDG_CACHE_HOME", home.join("cache"))
+				.env("XDG_DATA_HOME", home.join("data"))
+				.env("XDG_STATE_HOME", home.join("state"));
+		}
 		cmd.current_dir(directory).stdin(Stdio::null());
 		Ok(cmd)
 	}
 
 	pub(crate) fn identity(&self, directory: &Path) -> Result<String> {
+		self.signed_in(directory)?.context("未登录 Google 账号")
+	}
+
+	pub(crate) fn signed_in(&self, directory: &Path) -> Result<Option<String>> {
 		let out = self
 			.command(directory)?
 			.args(["login", "--status"])
 			.output()
 			.context("无法运行 agy login --status")?;
+		if out.status.code() == Some(1)
+			&& [&out.stdout, &out.stderr].iter().any(|s| {
+				String::from_utf8_lossy(s).trim()
+					== "Error: not signed in; run 'agy login' to sign in"
+			}) {
+			return Ok(None);
+		}
 		ensure!(
 			out.status.success(),
 			"无法确认 Google 登录，请在官方 agy 中手动登录"
@@ -71,7 +99,7 @@ impl Agy {
 			}) && !email.chars().any(char::is_whitespace),
 			"无法确认唯一 Google 身份"
 		);
-		Ok(email.to_lowercase())
+		Ok(Some(email.to_lowercase()))
 	}
 
 	pub(crate) fn turn(
