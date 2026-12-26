@@ -1,6 +1,10 @@
 use crate::Agy;
 use anyhow::{Context, Result, ensure};
-use std::{collections::BTreeSet, path::Path, process::Command};
+use std::{
+	collections::{BTreeMap, BTreeSet},
+	path::Path,
+	process::Command,
+};
 use uuid::Uuid;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -72,7 +76,7 @@ impl Agy {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Clients {
 	pub sessions: BTreeSet<Uuid>,
-	processes: BTreeSet<String>,
+	processes: BTreeMap<u32, String>,
 }
 
 impl Clients {
@@ -80,17 +84,7 @@ impl Clients {
 		if self.processes.is_empty() {
 			return Ok(());
 		}
-		let pids = self
-			.processes
-			.iter()
-			.map(|row| {
-				Ok(row
-					.split_whitespace()
-					.next()
-					.context("缺少终端 PID")?
-					.parse()?)
-			})
-			.collect::<Result<_>>()?;
+		let pids = self.processes.keys().copied().collect();
 		ensure!(
 			Live::terminal_rows(pids)? == self.processes,
 			"原终端已退出或被替换"
@@ -118,7 +112,7 @@ impl Live {
 		ensure!(self.authenticated, "服务未通过认证");
 		Ok(())
 	}
-	fn processes(&self) -> Result<BTreeSet<String>> {
+	fn processes(&self) -> Result<BTreeMap<u32, String>> {
 		let raw = observe(Command::new("lsof").args([
 			"-nP",
 			"-a",
@@ -142,7 +136,7 @@ impl Live {
 					.collect::<Vec<_>>()
 					.join("\n");
 				ensure!(fields == expected, "无法确认服务没有客户端");
-				return Ok(BTreeSet::new());
+				return Ok(BTreeMap::new());
 			}
 		};
 		let mut pid = None;
@@ -176,7 +170,7 @@ impl Live {
 		);
 		Self::terminal_rows(clients)
 	}
-	fn terminal_rows(mut clients: BTreeSet<u32>) -> Result<BTreeSet<String>> {
+	fn terminal_rows(mut clients: BTreeSet<u32>) -> Result<BTreeMap<u32, String>> {
 		let list = clients
 			.iter()
 			.map(u32::to_string)
@@ -187,7 +181,7 @@ impl Live {
 				.args(["-p", &list, "-o", "pid=,tty=,lstart=,comm="])
 				.env("LC_ALL", "C"),
 		)?;
-		let mut result = BTreeSet::new();
+		let mut result = BTreeMap::new();
 		for row in rows.lines() {
 			let mut fields = row.split_whitespace();
 			let p = fields.next().context("终端 PID 缺失")?.parse()?;
@@ -197,7 +191,7 @@ impl Live {
 					&& row.trim_end().ends_with("agy"),
 				"存在未知或非交互终端"
 			);
-			result.insert(row.trim().to_owned());
+			result.insert(p, row.trim().to_owned());
 		}
 		ensure!(clients.is_empty(), "有终端已退出");
 		Ok(result)

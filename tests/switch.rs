@@ -369,3 +369,17 @@ fn wait_keeps_switch_lock_and_accepts_external_recovery() {
 		f.original();
 	});
 }
+
+#[test]
+fn identity_drift_during_target_failure_prevents_first_rollback_start() {
+	let f = Fixture::new();
+	f.flag("once-B");
+	f.flag("drift");
+	let out = f.switch("B");
+	assert!(String::from_utf8_lossy(&out.stderr).contains("恢复未确认"));
+	assert_eq!(
+		fs::read_to_string(f.root.path().join("starts")).unwrap(),
+		"B\n"
+	);
+	assert_eq!(f.server(), "off");
+}

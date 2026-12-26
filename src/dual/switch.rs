@@ -173,13 +173,7 @@ impl Change<'_> {
 			self.stop(self.to)?;
 		}
 		self.route.point(self.from)?;
-		let cleanup = self.route.undo();
-		if let Err(error) = cleanup {
-			if self.status(self.from)?.is_none() {
-				self.control(self.from, "start")?;
-			}
-			bail!("临时路径未完全恢复：{error:#}");
-		}
+		self.route.undo().context("临时路径未完全恢复，停止启动")?;
 		self.recover(retry_for, notify)
 	}
 }

@@ -11,6 +11,10 @@ use super::{Change, Profile};
 /// Recovery is part of the failed switch, never a second switch attempt.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 pub enum RecoveryEvent {
+	ServiceReady {
+		profile: Profile,
+		server_pid: u32,
+	},
 	Waiting {
 		profile: Profile,
 		retry_in: Duration,
@@ -57,18 +61,16 @@ impl Change<'_> {
 			if self.status(self.from)?.is_some() {
 				break;
 			}
-			if let Some(start) = since {
-				ensure!(self.probe.pair()? == self.pair, "等待恢复时登录发生变化");
-				self.verify_origin()?;
-				if self.status(self.from)?.is_some() {
-					break;
-				}
-				if let Some(limit) = retry_for {
-					ensure!(
-						Instant::now().duration_since(start) < limit,
-						"原服务启动重试超时，已保留现场"
-					);
-				}
+			ensure!(self.probe.pair()? == self.pair, "等待恢复时登录发生变化");
+			self.verify_origin()?;
+			if self.status(self.from)?.is_some() {
+				break;
+			}
+			if let (Some(start), Some(limit)) = (since, retry_for) {
+				ensure!(
+					Instant::now().duration_since(start) < limit,
+					"原服务启动重试超时，已保留现场"
+				);
 			}
 			let attempt = self.control(self.from, "start");
 			// A failed CLI call may already have spawned the service. Do not
@@ -98,6 +100,7 @@ impl Change<'_> {
 	fn wait_for_clients(&self, notify: &mut impl FnMut(RecoveryEvent)) -> Result<()> {
 		let profile = self.from;
 		let start = Instant::now();
+		let mut ready = false;
 		let mut connected = None;
 		let mut pid = None;
 		loop {
@@ -111,6 +114,14 @@ impl Change<'_> {
 				live.idle()?;
 			}
 			if let Ok(found) = live.connections(self.route.base(profile)) {
+				if !ready {
+					self.verify_origin()?;
+					notify(RecoveryEvent::ServiceReady {
+						profile,
+						server_pid,
+					});
+					ready = true;
+				}
 				ensure!(
 					found.sessions.is_subset(&self.clients.sessions),
 					"出现其他会话，停止确认"

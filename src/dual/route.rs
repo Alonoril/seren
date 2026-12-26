@@ -276,7 +276,7 @@ impl Route {
 pub(super) struct Origin {
 	daemon: (u64, u64),
 	databases: Vec<(u64, u64)>,
-	visit: Option<Vec<u8>>,
+	visit: Option<((u64, u64), Vec<u8>)>,
 }
 
 fn file_id(path: &Path) -> Result<(u64, u64)> {
@@ -309,7 +309,7 @@ impl Route {
 						"B 的共享会话链接发生变化"
 					);
 				}
-				Some(fs::read(&self.manifest)?)
+				Some((file_id(&self.parked)?, fs::read(&self.manifest)?))
 			}
 		};
 		let databases = ids

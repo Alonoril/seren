@@ -11,6 +11,13 @@ use seren::{Agy, DualProbe, HostWork, Probe, Profile, RecoveryEvent};
 
 fn progress(event: RecoveryEvent) {
 	match event {
+		RecoveryEvent::ServiceReady {
+			profile,
+			server_pid,
+		} => eprintln!(
+			"原账号 {} 服务已就绪（PID {server_pid}），等待终端重连",
+			profile.name()
+		),
 		RecoveryEvent::Waiting { profile, retry_in } => eprintln!(
 			"原账号 {} 服务未启动，保留现场，{:.1} 秒后重试",
 			profile.name(),
