@@ -2,7 +2,32 @@
 
 Seren 是一个独立的 macOS Rust 库和命令行实验程序，验证 Google Antigravity CLI 的原生会话接续和双账号隔离。没有 UI，不依赖 Raglo 或第三方账号管理器。认证只由未修改的官方 agy 处理。
 
-## 同一个 macOS 用户下的双账号实验
+## macOS 双账号
+
+[规格和工单](docs/specs/agy-dual-login/index.md) · [实机验收](VERIFICATION.md#seren-集成复验)
+
+日常账号为 A，第二账号为 B。两份授权有效时，`seren dual status` 返回 `"Distinct"`。在同一 macOS 用户下从 A 的日常环境调用 Seren。先按下表完成授权。交互终端用 `agy --server` 连接本机已认证服务，每个终端至少完成一轮对话后再切换。
+
+```sh
+seren dual status
+seren dual quota A
+seren dual quota B
+
+# 先确认所有终端和后台操作空闲，暂时停止输入
+seren dual switch B --idle-checked
+
+# 用 B 工作。再次确认全部空闲后再切回
+seren dual switch A --idle-checked
+```
+
+- `quota` 返回指定账号的一次新快照，可以在服务忙碌时调用。失败时宿主可保留上次成功值并标为过期。命令不会切换服务或发送模型请求。
+- `--idle-checked` 是调用方对**全体终端**的确认。检查后台命令、待审批、排队输入和结果不明的写入，并在调用期间阻止新输入。Seren 用 agy、lsof 和 ps 核实服务认证、活跃轮次、进程和会话锁。一个客户端对应一条原生会话。无法核实的客户端、未开始会话的终端和路径冲突都会阻止切换。
+- `switch` 只在需要换号时调用。目标服务启动后，Seren 用 PID、启动时间、终端设备和会话 ID 集合核对重连。结果包括 `profile`、`server_pid`、`reconnected` 和 `brought_back`。此操作短暂断开服务，不代发“继续”。工具不保证逐笔计费归属。
+- A → B 时仅共享当前接入的 A 会话。B → A 时把 B 访问期内新建的所有原生数据库链接到 A，包括已关闭的会话。可通过 `agy --server --conversation <原ID>` 继续。旧的 B 私有历史不带回，若正在使用它，请先结束该终端。**新会话原件仍在 B，不能删除 B 的数据目录。** 不能同时启动两套服务写入同一数据库。
+- 失败时自动尝试回到来源账号，命令仍以非零退出。看到“已恢复原账号”表示已复查原客户端和会话集合。看到“恢复未确认”时暂停输入，核查两边服务、任务和目录，保留现场，不要手动删除链接或重新提交写操作。若外部服务抢占、出现新任务或状态不明，Seren 不会强停。未覆盖进程被杀、断电或并行手改目录的自动修复。
+- 宿主使用 `DualProbe::quota(Profile::B)`、`DualProbe::switch(Profile::B, HostWork::Idle)`，切回时传 `Profile::A`。两者均同步阻塞。登录、查询、切换复用 B 专用目录的进程锁。当前适配官方 agy 1.6.4 的 macOS 本地目录布局，升级前应复验。
+
+### 官方授权和诊断命令
 
 见[实验规格](docs/specs/agy-dual-login/spec.md)。A 使用现有用户环境。B 仅在子进程中指定独立的 HOME 和 XDG 目录，位于 `~/Library/Application Support/Seren/profiles/B`。两者的系统钥匙串可能仍然共享。**独立目录并不保证独立登录，添加 B 有可能改变 A 的登录。** 实验前先确认日常任务、后台命令和审批均已处理。不要先登出 A。
 
