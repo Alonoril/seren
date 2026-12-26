@@ -1,9 +1,11 @@
+mod recovery;
 use super::{
 	DualProbe, HostWork, Pair, Profile,
-	route::Route,
+	route::{Origin, Route},
 	service::{Clients, Live},
 };
 use anyhow::{Context, Result, bail, ensure};
+pub use recovery::RecoveryEvent;
 use serde::Serialize;
 use std::{
 	thread,
@@ -26,12 +28,25 @@ struct Change<'a> {
 	to: Profile,
 	clients: Clients,
 	started: Option<u32>,
+	origin: Origin,
 }
 
 impl DualProbe {
-	/// The host must block new input until this returns, and attest to all
+	/// Block new input while switching and attest to all
 	/// background work, approvals and pending writes across attached terminals.
 	pub fn switch(&self, to: Profile, work: HostWork) -> Result<SwitchReport> {
+		self.switch_with_recovery(to, work, None, |_| {})
+	}
+	/// Keep the profile lock during recovery. A failed switch remains an error
+	/// even when recovery succeeds. Only allow ordinary input on Reconnected.
+	/// None keeps retrying while the original service is verifiably down.
+	pub fn switch_with_recovery(
+		&self,
+		to: Profile,
+		work: HostWork,
+		retry_for: Option<Duration>,
+		mut notify: impl FnMut(RecoveryEvent),
+	) -> Result<SwitchReport> {
 		ensure!(work == HostWork::Idle, "请先确认全部终端空闲");
 		let _lock = self.lock()?;
 		let pair = self.pair()?;
@@ -61,7 +76,9 @@ impl DualProbe {
 			self.cli(from).service(&self.directory)?.as_ref() == Some(&server),
 			"切换前服务状态发生变化"
 		);
+		let origin = route.origin(from, &clients.sessions)?;
 		let mut change = Change {
+			origin,
 			probe: self,
 			route,
 			pair,
@@ -72,7 +89,7 @@ impl DualProbe {
 		};
 		match change.apply() {
 			Ok(report) => Ok(report),
-			Err(error) => match change.restore() {
+			Err(error) => match change.restore(retry_for, &mut notify) {
 				Ok(_) => bail!("切换失败，已恢复原账号 {}：{error:#}", from.name()),
 				Err(restore) => bail!(
 					"切换失败：{error:#}；原账号 {} 恢复未确认：{restore:#}",
@@ -139,7 +156,11 @@ impl Change<'_> {
 			brought_back: self.route.added(),
 		})
 	}
-	fn restore(&self) -> Result<SwitchReport> {
+	fn restore(
+		&self,
+		retry_for: Option<Duration>,
+		notify: &mut impl FnMut(RecoveryEvent),
+	) -> Result<()> {
 		// Before restoring A's real directory its discovery path still refers to B.
 		if !(self.to == Profile::A && self.route.points_to_b())
 			&& let Some(target) = self.status(self.to)?
@@ -153,11 +174,12 @@ impl Change<'_> {
 		}
 		self.route.point(self.from)?;
 		let cleanup = self.route.undo();
-		if self.status(self.from)?.is_none() {
-			self.control(self.from, "start")?;
+		if let Err(error) = cleanup {
+			if self.status(self.from)?.is_none() {
+				self.control(self.from, "start")?;
+			}
+			bail!("临时路径未完全恢复：{error:#}");
 		}
-		let report = self.confirm(self.from)?;
-		cleanup.context("来源服务已连接，但临时路径未完全恢复")?;
-		Ok(report)
+		self.recover(retry_for, notify)
 	}
 }

@@ -271,3 +271,55 @@ impl Route {
 		Ok(())
 	}
 }
+
+#[derive(PartialEq)]
+pub(super) struct Origin {
+	daemon: (u64, u64),
+	databases: Vec<(u64, u64)>,
+	visit: Option<Vec<u8>>,
+}
+
+fn file_id(path: &Path) -> Result<(u64, u64)> {
+	use std::os::unix::fs::MetadataExt;
+	let data = fs::metadata(path)?;
+	Ok((data.dev(), data.ino()))
+}
+
+impl Route {
+	pub fn origin(&self, from: Profile, ids: &BTreeSet<Uuid>) -> Result<Origin> {
+		let visit = match from {
+			Profile::A => {
+				real(&self.daemon)?;
+				ensure!(
+					absent(&self.parked)? && absent(&self.manifest)?,
+					"A 的服务路径未复原"
+				);
+				None
+			}
+			Profile::B => {
+				real(&self.target)?;
+				real(&self.parked)?;
+				ensure!(
+					self.points_to_b() && !self.manifest.is_symlink(),
+					"B 的服务路径或访问期发生变化"
+				);
+				for &id in &self.visit.shared {
+					ensure!(
+						linked(&db(&self.b, id), &db(&self.a, id)),
+						"B 的共享会话链接发生变化"
+					);
+				}
+				Some(fs::read(&self.manifest)?)
+			}
+		};
+		let databases = ids
+			.iter()
+			.map(|&id| file_id(&db(self.base(from), id)))
+			.collect::<Result<_>>()?;
+		Ok(Origin {
+			daemon: file_id(&self.daemon)?,
+			databases,
+			visit,
+		})
+	}
+}

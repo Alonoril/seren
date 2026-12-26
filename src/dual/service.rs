@@ -75,6 +75,33 @@ pub(super) struct Clients {
 	processes: BTreeSet<String>,
 }
 
+impl Clients {
+	pub fn originals_alive(&self) -> Result<()> {
+		if self.processes.is_empty() {
+			return Ok(());
+		}
+		let pids = self
+			.processes
+			.iter()
+			.map(|row| {
+				Ok(row
+					.split_whitespace()
+					.next()
+					.context("缺少终端 PID")?
+					.parse()?)
+			})
+			.collect::<Result<_>>()?;
+		ensure!(
+			Live::terminal_rows(pids)? == self.processes,
+			"原终端已退出或被替换"
+		);
+		Ok(())
+	}
+	pub fn same_terminals(&self, other: &Self) -> bool {
+		self.processes == other.processes
+	}
+}
+
 fn observe(cmd: &mut Command) -> Result<String> {
 	let out = cmd.output().context("无法运行 lsof 或 ps")?;
 	ensure!(out.status.success(), "无法核对服务进程和终端");
@@ -147,6 +174,9 @@ impl Live {
 			!clients.is_empty() && incoming == outgoing,
 			"终端连接不完整"
 		);
+		Self::terminal_rows(clients)
+	}
+	fn terminal_rows(mut clients: BTreeSet<u32>) -> Result<BTreeSet<String>> {
 		let list = clients
 			.iter()
 			.map(u32::to_string)
@@ -175,6 +205,15 @@ impl Live {
 
 	pub fn clients(&self, base: &Path) -> Result<Clients> {
 		self.ready()?;
+		let clients = self.connections(base)?;
+		ensure!(
+			clients.sessions.len() == clients.processes.len(),
+			"无法为全部终端确认会话"
+		);
+		Ok(clients)
+	}
+	pub fn connections(&self, base: &Path) -> Result<Clients> {
+		ensure!(self.authenticated, "服务未通过认证");
 		let processes = self.processes()?;
 		let files =
 			observe(Command::new("lsof").args(["-nP", "-p", &self.pid.to_string(), "-Fn"]))?;
@@ -200,7 +239,7 @@ impl Live {
 			}
 		}
 		ensure!(summary, "服务没有打开目标账号的会话索引");
-		ensure!(sessions.len() == processes.len(), "无法为全部终端确认会话");
+
 		Ok(Clients {
 			sessions,
 			processes,

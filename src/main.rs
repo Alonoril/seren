@@ -3,19 +3,50 @@ use std::{
 	fs::DirBuilder,
 	os::unix::fs::DirBuilderExt,
 	path::{Path, PathBuf},
+	time::Duration,
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use seren::{Agy, DualProbe, HostWork, Probe, Profile};
+use seren::{Agy, DualProbe, HostWork, Probe, Profile, RecoveryEvent};
 
-fn dual(home: &Path, action: &str, work: HostWork, target: Option<Profile>) -> Result<()> {
+fn progress(event: RecoveryEvent) {
+	match event {
+		RecoveryEvent::Waiting { profile, retry_in } => eprintln!(
+			"原账号 {} 服务未启动，保留现场，{:.1} 秒后重试",
+			profile.name(),
+			retry_in.as_secs_f64()
+		),
+		RecoveryEvent::Reconnected {
+			profile, terminals, ..
+		} => eprintln!(
+			"原账号 {} 的 {terminals} 个终端已重连，可正常输入；等待核实原会话",
+			profile.name()
+		),
+		RecoveryEvent::Verified {
+			profile, sessions, ..
+		} => eprintln!("原账号 {} 的 {sessions} 条原会话已核实", profile.name()),
+	}
+}
+
+fn dual(
+	home: &Path,
+	action: &str,
+	work: HostWork,
+	target: Option<Profile>,
+	retry_for: Option<Duration>,
+) -> Result<()> {
 	let b = home.join("Library/Application Support/Seren/profiles/B");
 	DirBuilder::new().recursive(true).mode(0o700).create(&b)?;
 	ensure!(!b.is_symlink(), "拒绝将符号链接作为 B 目录");
 	let probe = DualProbe::new(Agy::default(), b);
 	let result = match action {
 		"quota" => serde_json::to_value(probe.quota(target.context("指定 A 或 B")?)?)?,
-		"switch" => serde_json::to_value(probe.switch(target.context("指定 A 或 B")?, work)?)?,
+		"switch" => serde_json::to_value(probe.switch_with_recovery(
+			target.context("指定 A 或 B")?,
+			work,
+			retry_for,
+			progress,
+		)?)?,
 		"status" => serde_json::to_value(probe.status()?)?,
 		"login-b" => serde_json::to_value(probe.login_b(work)?)?,
 		"overlap" => serde_json::json!({
@@ -58,19 +89,33 @@ fn main() -> Result<()> {
 				"B" => Profile::B,
 				_ => bail!("指定 A 或 B"),
 			};
-			let work = match rest {
-				[] if action == "quota" => HostWork::BusyOrUnknown,
-				[flag] if action == "switch" && flag == "--idle-checked" => HostWork::Idle,
+			let (work, limit) = match rest {
+				[] if action == "quota" => (HostWork::BusyOrUnknown, None),
+				[flag] if action == "switch" && flag == "--idle-checked" => (HostWork::Idle, None),
+				[flag, option, value]
+					if action == "switch"
+						&& flag == "--idle-checked"
+						&& option == "--recovery-timeout" =>
+				{
+					(
+						HostWork::Idle,
+						Some(Duration::from_secs(
+							value.parse().context("恢复超时需为非负整数秒")?,
+						)),
+					)
+				}
 				_ => bail!("用法：seren dual quota A|B 或 seren dual switch A|B --idle-checked"),
 			};
-			dual(&home, action, work, Some(target))?
+			dual(&home, action, work, Some(target), limit)?
 		}
 		[group, action, flag]
 			if group == "dual" && action == "login-b" && flag == "--idle-checked" =>
 		{
-			dual(&home, action, HostWork::Idle, None)?
+			dual(&home, action, HostWork::Idle, None, None)?
 		}
-		[group, action] if group == "dual" => dual(&home, action, HostWork::BusyOrUnknown, None)?,
+		[group, action] if group == "dual" => {
+			dual(&home, action, HostWork::BusyOrUnknown, None, None)?
+		}
 		[action] if action == "prepare" => {
 			let (run, receipt) = probe.prepare()?;
 			println!(

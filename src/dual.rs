@@ -2,7 +2,7 @@ mod route;
 mod service;
 mod switch;
 use std::{fs::File, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf, process::Stdio};
-pub use switch::SwitchReport;
+pub use switch::{RecoveryEvent, SwitchReport};
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};

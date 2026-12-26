@@ -132,7 +132,7 @@ fn recovery_failure_is_not_success_and_collisions_never_stop_the_server() {
 	fs::remove_file(f.link()).unwrap();
 	f.flag("fail-A");
 	f.flag("fail-B");
-	let err = f.switch("B");
+	let err = f.run(&["switch", "B", "--idle-checked", "--recovery-timeout", "0"]);
 	assert!(!err.status.success());
 	assert!(String::from_utf8_lossy(&err.stderr).contains("恢复未确认"));
 	assert_eq!(f.server(), "off");
@@ -251,4 +251,121 @@ fn unknown_terminal_evidence_and_private_history_block_before_stop() {
 	assert!(!f.switch("A").status.success());
 	assert_eq!(f.server(), "B");
 	assert!(!f.a.join("conversations").join(OLD).exists());
+}
+
+#[test]
+fn automatic_recovery_only_retries_source_in_both_directions() {
+	let f = Fixture::new();
+	f.flag("fail-B");
+	f.flag("once-A");
+	let out = f.switch("B");
+	let err = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		!out.status.success() && err.contains("已恢复原账号 A"),
+		"{err}"
+	);
+	assert_eq!(
+		fs::read_to_string(f.root.path().join("starts")).unwrap(),
+		"B\nA\nA\n"
+	);
+	f.original();
+	fs::remove_file(f.root.path().join("fail-B")).unwrap();
+	assert!(f.switch("B").status.success());
+	f.flag("fail-A");
+	f.flag("once-B");
+	let out = f.switch("A");
+	let err = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		!out.status.success() && err.contains("已恢复原账号 B"),
+		"{err}"
+	);
+	assert_eq!(
+		fs::read_to_string(f.root.path().join("starts")).unwrap(),
+		"B\nA\nA\nB\nA\nB\nB\n"
+	);
+	assert!(f.link().is_symlink());
+	assert_eq!(f.server(), "B");
+}
+
+#[test]
+fn retry_aborts_if_files_or_identities_have_changed() {
+	for marker in ["replace", "drift"] {
+		let f = Fixture::new();
+		f.flag("fail-B");
+		f.flag("once-A");
+		f.flag(marker);
+		let out = f.switch("B");
+		let err = String::from_utf8_lossy(&out.stderr);
+		assert!(!out.status.success() && err.contains("恢复未确认"), "{err}");
+		assert_eq!(
+			fs::read_to_string(f.root.path().join("starts")).unwrap(),
+			"B\nA\n"
+		);
+		assert_eq!(f.server(), "off");
+	}
+}
+#[test]
+fn a_late_start_is_adopted_without_launching_twice() {
+	let f = Fixture::new();
+	f.flag("fail-B");
+	f.flag("once-A");
+	f.flag("late");
+	let out = f.switch("B");
+	let err = String::from_utf8_lossy(&out.stderr);
+	assert!(
+		!out.status.success() && err.contains("已恢复原账号 A"),
+		"{err}"
+	);
+	assert_eq!(
+		fs::read_to_string(f.root.path().join("starts")).unwrap(),
+		"B\nA\n"
+	);
+	f.original();
+}
+
+#[test]
+fn client_reconnection_alone_does_not_attest_to_the_session() {
+	for swapped in [false, true] {
+		let f = Fixture::new();
+		f.flag("fail-B");
+		f.flag("defer");
+		if swapped {
+			f.flag("fork");
+		}
+		let out = f.switch("B");
+		let err = String::from_utf8_lossy(&out.stderr);
+		assert!(
+			!out.status.success() && err.contains("个终端已重连"),
+			"{err}"
+		);
+		assert_eq!(err.contains("原会话已核实"), !swapped, "{err}");
+		assert_eq!(err.contains("恢复未确认"), swapped, "{err}");
+		f.original();
+	}
+}
+#[test]
+fn wait_keeps_switch_lock_and_accepts_external_recovery() {
+	let f = Fixture::new();
+	f.flag("fail-B");
+	f.flag("fail-A");
+	std::thread::scope(|scope| {
+		let handle =
+			scope.spawn(|| f.run(&["switch", "B", "--idle-checked", "--recovery-timeout", "8"]));
+		let start = std::time::Instant::now();
+		while fs::read_to_string(f.root.path().join("starts")).unwrap_or_default() != "B\nA\n" {
+			assert!(start.elapsed().as_secs() < 5);
+			std::thread::sleep(std::time::Duration::from_millis(20));
+		}
+		let other = f.switch("B");
+		assert!(String::from_utf8_lossy(&other.stderr).contains("无法锁定"));
+		fs::write(f.root.path().join("server"), "A").unwrap();
+		let out = handle.join().unwrap();
+		let err = String::from_utf8_lossy(&out.stderr);
+		assert!(err.contains("已恢复原账号 A"), "{err}");
+		assert_eq!(
+			fs::read_to_string(f.root.path().join("starts")).unwrap(),
+			"B\nA\n"
+		);
+		f.original();
+	});
 }

@@ -13,6 +13,11 @@ case "${0##*/}" in
     printf 'p%s\ncagy\nn127.0.0.1:55555\nTST=LISTEN\n' "$pid";exit;fi
     printf 'p801\ncagy\nn127.0.0.1:41000->127.0.0.1:55555\np%s\ncagy\nn127.0.0.1:55555->127.0.0.1:41000\n' "$pid";;
    *) echo "n$data/conversation_summaries.db";if [ -f "$ROOT/closed" ];then exit;fi;if [ -f "$ROOT/other-id" ];then ID=$(cat "$ROOT/other-id");fi
+    if [ -f "$ROOT/defer" ] && [ -f "$ROOT/starts" ]; then
+      if [ ! -f "$ROOT/first" ];then touch "$ROOT/first";exit;fi
+      if [ ! -f "$ROOT/second" ];then touch "$ROOT/second";exit;fi
+      if [ -f "$ROOT/fork" ];then ID=2ae0aff2-b857-4c01-9108-f5bdf58a1fd3;fi
+    fi
     echo "n$data/presence/$ID.lock";;
   esac
   exit;;
@@ -20,7 +25,7 @@ esac
 profile=A
 if [ "$HOME" != "$ROOT" ];then profile=B;fi
 case "$*" in
- "login --status") echo "Signed in as $profile@example.org (Google OAuth).";;
+ "login --status") if [ -f "$ROOT/drifted" ];then profile=unknown;fi;echo "Signed in as $profile@example.org (Google OAuth).";;
  "server status")
    if [ "$profile" = A ] && [ -L "$a/daemon" ];then profile=B;fi
    if [ "$profile" != "$active" ];then echo "Status: inactive"; exit;fi
@@ -31,6 +36,14 @@ case "$*" in
    echo "Active turns: $turns";;
  "server stop") test "$active" = "$profile"; touch "$ROOT/stopped";printf off > "$ROOT/server";;
  "server start") test "$active" = off
+  echo "$profile" >> "$ROOT/starts"
+  if [ -f "$ROOT/once-$profile" ];then
+    rm "$ROOT/once-$profile"
+    if [ -f "$ROOT/replace" ];then mv "$a/conversations/$ID.db" "$ROOT/saved";echo other > "$a/conversations/$ID.db";fi
+    if [ -f "$ROOT/drift" ];then touch "$ROOT/drifted";fi
+    if [ -f "$ROOT/late" ];then printf %s "$profile" > "$ROOT/server";fi
+    exit 75
+  fi
   if [ -f "$ROOT/fail-$profile" ];then exit 9;fi
   printf %s "$profile" > "$ROOT/server"
   if [ -f "$ROOT/external-$profile" ];then exit 1;fi
