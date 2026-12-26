@@ -468,3 +468,28 @@ fn damaged_or_stale_journal_cannot_start_a_service() {
 		assert_eq!(fs::read(&log).unwrap(), before);
 	}
 }
+
+#[test]
+fn changed_record_or_pair_cannot_be_adopted_on_rollback() {
+	for fault in ["break-log", "break-binding"] {
+		let f = Fixture::new();
+		f.flag("once-B");
+		f.flag(fault);
+		assert!(!f.switch("B").status.success());
+		let path =
+			f.b.parent()
+				.unwrap()
+				.parent()
+				.unwrap()
+				.join(".seren-recovery.json");
+		let contents = fs::read_to_string(&path).unwrap();
+		if fault == "break-log" {
+			assert_eq!(contents, "damaged\n");
+		} else {
+			assert!(contents.contains("Switching"));
+		}
+		assert!(!f.run(&["recover"]).status.success());
+		assert_eq!(fs::read_to_string(&path).unwrap(), contents);
+		assert_eq!(f.server(), "off");
+	}
+}

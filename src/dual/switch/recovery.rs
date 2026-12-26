@@ -35,6 +35,7 @@ pub enum RecoveryEvent {
 
 impl Change<'_> {
 	fn verify_origin(&self) -> Result<()> {
+		self.verify_phase(super::journal::Phase::Recovering)?;
 		ensure!(
 			self.route.origin(self.from, &self.clients.sessions)? == self.origin,
 			"来源服务目录、访问期或会话文件变化"

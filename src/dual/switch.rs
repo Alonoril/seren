@@ -30,6 +30,7 @@ struct Change<'a> {
 	clients: Clients,
 	started: Option<u32>,
 	origin: Origin,
+	binding: [u8; 32],
 }
 
 impl DualProbe {
@@ -82,6 +83,7 @@ impl DualProbe {
 		);
 		let origin = route.origin(from, &clients.sessions)?;
 		let mut change = Change {
+			binding: self.binding_digest(&pair)?,
 			origin,
 			probe: self,
 			route,
@@ -94,12 +96,12 @@ impl DualProbe {
 		change.save_phase(journal::Phase::Switching)?;
 		match change.apply() {
 			Ok(report) => {
-				self.clear_pending()?;
+				change.clear_pending(journal::Phase::Switching)?;
 				Ok(report)
 			}
 			Err(error) => match change.restore(retry_for, &mut notify) {
 				Ok(_) => {
-					self.clear_pending()?;
+					change.clear_pending(journal::Phase::Recovering)?;
 					bail!("切换失败，已恢复原账号 {}：{error:#}", from.name())
 				}
 				Err(restore) => bail!(

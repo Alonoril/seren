@@ -39,6 +39,8 @@ case "$*" in
   echo "$profile" >> "$ROOT/starts"
   if [ -f "$ROOT/once-$profile" ];then
     rm "$ROOT/once-$profile"
+    if [ -f "$ROOT/break-log" ];then echo damaged > "$ROOT/Library/Application Support/Seren/profiles/B/.seren-recovery.json";fi
+    if [ -f "$ROOT/break-binding" ];then echo changed > "$ROOT/Library/Application Support/Seren/profiles/B/.seren-pair.json";fi
     if [ -f "$ROOT/replace" ];then mv "$a/conversations/$ID.db" "$ROOT/saved";echo other > "$a/conversations/$ID.db";fi
     if [ -f "$ROOT/drift" ];then touch "$ROOT/drifted";fi
     if [ -f "$ROOT/late" ];then printf %s "$profile" > "$ROOT/server";fi

@@ -30,18 +30,21 @@ struct Journal<T> {
 impl Change<'_> {
 	fn fingerprint(&self, phase: Phase) -> Result<String> {
 		// The enrolled pair is already salted. No login names or raw manifest in the journal.
-		let binding = fs::read(self.probe.directory.join(".seren-pair.json"))?;
+		ensure!(
+			self.probe.binding_digest(&self.pair)? == self.binding,
+			"账号绑定变化，停止恢复"
+		);
 		let data = serde_json::to_vec(&(phase, self.from, &self.clients, &self.origin))?;
 		Ok(format!(
 			"{:x}",
 			Sha256::new()
-				.chain_update(binding)
+				.chain_update(self.binding)
 				.chain_update(data)
 				.finalize()
 		))
 	}
 
-	pub(super) fn save_phase(&self, phase: Phase) -> Result<()> {
+	fn encoded(&self, phase: Phase) -> Result<Vec<u8>> {
 		let record = Journal {
 			version: 1,
 			phase,
@@ -49,14 +52,33 @@ impl Change<'_> {
 			clients: &self.clients,
 			fingerprint: self.fingerprint(phase)?,
 		};
+		let mut data = serde_json::to_vec(&record)?;
+		data.push(b'\n');
+		Ok(data)
+	}
+	pub(super) fn verify_phase(&self, phase: Phase) -> Result<()> {
+		let path = self.probe.pending_path();
+		ensure!(
+			!path.is_symlink() && fs::read(path)? == self.encoded(phase)?,
+			"恢复记录已变化，保留现场"
+		);
+		Ok(())
+	}
+	pub(super) fn clear_pending(&self, phase: Phase) -> Result<()> {
+		self.verify_phase(phase)?;
+		fs::remove_file(self.probe.pending_path())?;
+		File::open(&self.probe.directory)?.sync_all()?;
+		Ok(())
+	}
+	pub(super) fn save_phase(&self, phase: Phase) -> Result<()> {
 		let mut tmp = NamedTempFile::new_in(&self.probe.directory)?;
-		serde_json::to_writer(&mut tmp, &record)?;
-		tmp.write_all(b"\n")?;
+		tmp.write_all(&self.encoded(phase)?)?;
 		tmp.as_file().sync_all()?;
 		let path = self.probe.pending_path();
 		if phase == Phase::Switching {
 			tmp.persist_noclobber(path)?;
 		} else {
+			self.verify_phase(Phase::Switching)?;
 			tmp.persist(path)?;
 		}
 		File::open(&self.probe.directory)?.sync_all()?;
@@ -68,10 +90,14 @@ impl DualProbe {
 	fn pending_path(&self) -> PathBuf {
 		self.directory.join(".seren-recovery.json")
 	}
-	pub(super) fn clear_pending(&self) -> Result<()> {
-		fs::remove_file(self.pending_path())?;
-		File::open(&self.directory)?.sync_all()?;
-		Ok(())
+	pub(super) fn binding_digest(&self, pair: &super::Pair) -> Result<[u8; 32]> {
+		let bytes = fs::read(self.directory.join(".seren-pair.json"))?;
+		let known: super::super::Binding = serde_json::from_slice(&bytes)?;
+		ensure!(
+			super::super::Binding::for_pair(known.salt, pair).fingerprint == known.fingerprint,
+			"账号绑定与原身份不符"
+		);
+		Ok(Sha256::digest(bytes).into())
 	}
 
 	/// Call at host startup before accepting work. Returns the recovered source,
@@ -119,6 +145,7 @@ impl DualProbe {
 		route.preflight(from, &record.clients.sessions)?;
 		let origin = route.origin(from, &record.clients.sessions)?;
 		let change = Change {
+			binding: self.binding_digest(&pair)?,
 			probe: self,
 			route,
 			pair,
@@ -135,7 +162,7 @@ impl DualProbe {
 		change
 			.recover(retry_for, notify)
 			.context("接管恢复未完成，已保留日志")?;
-		self.clear_pending()?;
+		change.clear_pending(Phase::Recovering)?;
 		Ok(Some(from))
 	}
 }

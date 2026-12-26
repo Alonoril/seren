@@ -56,6 +56,9 @@ fn dual(
 			bail!("已接管上次恢复，未执行新操作");
 		}
 	}
+	if action == "startup" {
+		return Ok(());
+	}
 	let result = match action {
 		"quota" => serde_json::to_value(probe.quota(target.context("指定 A 或 B")?)?)?,
 		"switch" => serde_json::to_value(probe.switch_with_recovery(
@@ -97,6 +100,12 @@ fn main() -> Result<()> {
 	let home = PathBuf::from(home);
 	let probe = Probe::new(home.join("agents-tmp/seren"), Agy::default());
 	let args: Vec<_> = env::args().skip(1).collect();
+	if args
+		.first()
+		.is_some_and(|x| matches!(x.as_str(), "prepare" | "resume"))
+	{
+		dual(&home, "startup", HostWork::BusyOrUnknown, None, None)?;
+	}
 	match args.as_slice() {
 		[] => dual(&home, "recover", HostWork::BusyOrUnknown, None, None)?,
 		[group, action, profile, rest @ ..]
