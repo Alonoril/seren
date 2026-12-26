@@ -50,6 +50,9 @@ case "$*" in
  "login --status") if [ -f "$ROOT/drifted" ];then profile=unknown;fi;echo "Signed in as $profile@example.org (Google OAuth).";;
  "server status")
    if [ "$profile" = A ] && [ -L "$a/daemon" ];then profile=B;fi
+   if [ -f "$ROOT/race-start" ] && [ "$profile" = B ] && [ "$active" = off ] && [ -L "$b/conversations/$ID.db" ];then
+     printf A > "$ROOT/server"
+   fi
    if [ "$profile" != "$active" ];then echo "Status: inactive"; exit;fi
    echo "Status: running";echo "PID: $pid";echo "Address: http://127.0.0.1:55555"
    echo "Auth: ok"
@@ -57,7 +60,9 @@ case "$*" in
    if [ -f "$ROOT/busy" ] || [ -f "$ROOT/busy-$active" ];then turns=1;fi
    echo "Active turns: $turns";;
  "server stop") test "$active" = "$profile"; touch "$ROOT/stopped";printf off > "$ROOT/server";;
- "server start") test "$active" = off
+ "server start")
+  if [ "$active" != off ];then touch "$ROOT/unwanted";exit 1;fi
+  if [ "$profile" = B ];then mkdir -p "$b/daemon";fi
   echo "$profile" >> "$ROOT/starts"
   if [ -f "$ROOT/once-$profile" ];then
     rm "$ROOT/once-$profile"

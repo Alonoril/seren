@@ -2,6 +2,7 @@ mod layout;
 use super::Profile;
 use anyhow::{Context, Result, ensure};
 pub(super) use layout::{Plan, Step};
+use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde::{Deserialize, Serialize};
 use std::{
 	collections::BTreeSet,
@@ -277,13 +278,13 @@ impl Route {
 			(ParkA, false) | (RestoreA, true) => {
 				real(&self.daemon)?;
 				ensure!(absent(&self.parked)?, "拒绝覆盖已有暂存目录");
-				fs::rename(&self.daemon, &self.parked)?;
+				renameat_with(CWD, &self.daemon, CWD, &self.parked, RenameFlags::NOREPLACE)?;
 				sync_parent(&self.daemon)
 			}
 			(RestoreA, false) | (ParkA, true) => {
 				real(&self.parked)?;
 				ensure!(absent(&self.daemon)?, "拒绝覆盖已有服务目录");
-				fs::rename(&self.parked, &self.daemon)?;
+				renameat_with(CWD, &self.parked, CWD, &self.daemon, RenameFlags::NOREPLACE)?;
 				sync_parent(&self.daemon)
 			}
 			(LinkB, false) | (UnlinkB, true) => {

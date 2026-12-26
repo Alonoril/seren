@@ -324,3 +324,26 @@ fn disk_conflicts_are_rejected_before_stopping_target() {
 		}
 	}
 }
+
+#[test]
+fn external_restart_blocks_target_launch() {
+	let site = Site::new();
+	fs::write(site.root.path().join("race-start"), "1").unwrap();
+	site.run("B", "", 13);
+	assert_eq!(site.server(), "A");
+	assert!(!site.root.path().join("unwanted").exists());
+	assert!(site.home_b.join(".seren-recovery.json").exists());
+}
+
+#[test]
+fn newly_created_b_directory_cannot_be_replaced() {
+	let site = Site::new();
+	fs::remove_dir(site.b.join("daemon")).unwrap();
+	site.run("B", "during:ParkA", 86);
+	fs::rename(site.b.join("daemon"), site.b.join("other")).unwrap();
+	fs::create_dir(site.b.join("daemon")).unwrap();
+	let bytes = site.journal();
+	site.run("recover", "", 13);
+	assert_eq!(site.server(), "B");
+	assert_eq!(site.journal(), bytes);
+}

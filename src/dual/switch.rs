@@ -98,10 +98,7 @@ impl DualProbe {
 		};
 		let mut pending = handoff::Pending::begin(&change, &server)?;
 		match pending.apply(&mut change) {
-			Ok(report) => {
-				pending.commit(&change)?;
-				Ok(report)
-			}
+			Ok(report) => Ok(report),
 			Err(error) => match pending.restore(&change, retry_for, &mut notify) {
 				Ok(_) => {
 					bail!("切换失败，已恢复原账号 {}：{error:#}", from.name())

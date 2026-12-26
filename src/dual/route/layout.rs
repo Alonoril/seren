@@ -120,6 +120,14 @@ impl Plan {
 			databases,
 		})
 	}
+	pub fn pin_target(&mut self, r: &Route) -> Result<()> {
+		let current = real_id(&r.target)?;
+		ensure!(
+			*self.b_dir.get_or_insert(current) == current,
+			"B 服务目录已被替换"
+		);
+		Ok(())
+	}
 	pub fn attach(&self, route: &mut Route) {
 		route.visit = self.visit.clone();
 		route.additions = self.additions.clone();

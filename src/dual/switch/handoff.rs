@@ -144,9 +144,32 @@ impl Pending {
 		Ok(from)
 	}
 
-	pub(super) fn commit(&self, change: &Change<'_>) -> Result<()> {
+	fn source_stopped(change: &Change<'_>) -> Result<()> {
+		ensure!(
+			Self::visible(change, change.from)?.is_none(),
+			"来源服务已经重新启动，停止切换"
+		);
+		Ok(())
+	}
+	fn target_ready(&self, change: &Change<'_>) -> Result<Live> {
+		let target = Self::visible(change, change.to)?.context("目标服务不可用")?;
+		target.ready()?;
+		ensure!(
+			self.evidence.target.as_ref() == Some(&target.identity()?),
+			"目标服务已变化"
+		);
+		Ok(target)
+	}
+	fn commit(&self, change: &Change<'_>) -> Result<()> {
 		let steps = self.evidence.plan.steps(change.from);
 		self.check_layout(change, &steps, None)?;
+		let target = self.target_ready(change)?;
+		ensure!(
+			target.clients(change.route.base(change.to))? == change.clients
+				&& change.status(Profile::A)?.as_ref() == Some(&target),
+			"提交时服务或终端状态变化"
+		);
+		Self::source_stopped(change)?;
 		change.commit(&self.previous)
 	}
 
@@ -169,6 +192,7 @@ impl Pending {
 				Step::StartTarget => {
 					self.check_layout(change, &steps[..index], None)?;
 					ensure!(change.status(change.to)?.is_none(), "目标服务状态发生变化");
+					Self::source_stopped(change)?;
 					change.started = change.control(change.to, "start")?;
 					let target = change.status(change.to)?.context("目标服务启动后不可见")?;
 					ensure!(
@@ -176,9 +200,28 @@ impl Pending {
 						"目标服务 PID 与启动回执不符"
 					);
 					self.evidence.target = Some(target.identity()?);
+					if change.to == Profile::B {
+						self.evidence.plan.pin_target(&change.route)?;
+					}
 				}
 				Step::ConfirmTarget => report = Some(change.confirm(change.to)?),
-				op => change.route.mutate(op, false)?,
+				op => {
+					if matches!(
+						op,
+						Step::ParkA
+							| Step::LinkB
+							| Step::UnlinkB
+							| Step::RestoreA
+							| Step::RemoveVisit
+					) {
+						self.check_layout(change, &steps[..index], None)?;
+						if self.evidence.target.is_some() {
+							self.target_ready(change)?;
+						}
+						Self::source_stopped(change)?;
+					}
+					change.route.mutate(op, false)?;
+				}
 			}
 			#[cfg(test)]
 			super::crash_tests::cut(&format!("during:{step:?}"));
@@ -186,7 +229,9 @@ impl Pending {
 			#[cfg(test)]
 			super::crash_tests::cut(&format!("after:{step:?}"));
 		}
-		report.context("未核实切换结果")
+		let verified = report.context("未核实切换结果")?;
+		self.commit(change)?;
+		Ok(verified)
 	}
 
 	fn check_layout(&self, ch: &Change<'_>, done: &[Step], pending: Option<Step>) -> Result<usize> {
