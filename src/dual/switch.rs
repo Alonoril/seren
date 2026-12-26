@@ -1,3 +1,4 @@
+mod journal;
 mod recovery;
 use super::{
 	DualProbe, HostWork, Pair, Profile,
@@ -49,6 +50,9 @@ impl DualProbe {
 	) -> Result<SwitchReport> {
 		ensure!(work == HostWork::Idle, "请先确认全部终端空闲");
 		let _lock = self.lock()?;
+		if let Some(from) = self.resume_locked(retry_for, &mut notify)? {
+			bail!("已恢复原账号 {}，未重复执行切换", from.name());
+		}
 		let pair = self.pair()?;
 		let from = match to {
 			Profile::A => Profile::B,
@@ -87,10 +91,17 @@ impl DualProbe {
 			clients,
 			started: None,
 		};
+		change.save_phase(journal::Phase::Switching)?;
 		match change.apply() {
-			Ok(report) => Ok(report),
+			Ok(report) => {
+				self.clear_pending()?;
+				Ok(report)
+			}
 			Err(error) => match change.restore(retry_for, &mut notify) {
-				Ok(_) => bail!("切换失败，已恢复原账号 {}：{error:#}", from.name()),
+				Ok(_) => {
+					self.clear_pending()?;
+					bail!("切换失败，已恢复原账号 {}：{error:#}", from.name())
+				}
 				Err(restore) => bail!(
 					"切换失败：{error:#}；原账号 {} 恢复未确认：{restore:#}",
 					from.name()
@@ -174,6 +185,7 @@ impl Change<'_> {
 		}
 		self.route.point(self.from)?;
 		self.route.undo().context("临时路径未完全恢复，停止启动")?;
+		self.save_phase(journal::Phase::Recovering)?;
 		self.recover(retry_for, notify)
 	}
 }

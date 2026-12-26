@@ -272,7 +272,7 @@ impl Route {
 	}
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Serialize)]
 pub(super) struct Origin {
 	daemon: (u64, u64),
 	databases: Vec<(u64, u64)>,

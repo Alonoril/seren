@@ -73,7 +73,7 @@ impl Agy {
 	}
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Clients {
 	pub sessions: BTreeSet<Uuid>,
 	processes: BTreeMap<u32, String>,

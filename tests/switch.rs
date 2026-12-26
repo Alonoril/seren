@@ -383,3 +383,88 @@ fn identity_drift_during_target_failure_prevents_first_rollback_start() {
 	);
 	assert_eq!(f.server(), "off");
 }
+
+#[test]
+fn restart_resumes_only_source_and_finishes_once() {
+	let f = Fixture::new();
+	f.flag("fail-B");
+	f.flag("once-A");
+	let err = f.run(&["switch", "B", "--idle-checked", "--recovery-timeout", "0"]);
+	assert!(!err.status.success());
+	assert_eq!(f.server(), "off");
+	let out = f.run(&["status"]);
+	assert!(
+		out.status.success(),
+		"{}",
+		String::from_utf8_lossy(&out.stderr)
+	);
+	f.original();
+	assert!(f.run(&["status"]).status.success());
+	assert_eq!(
+		fs::read_to_string(f.root.path().join("starts")).unwrap(),
+		"B\nA\nA\n"
+	);
+}
+
+fn leave_pending(f: &Fixture) {
+	f.flag("fail-B");
+	f.flag("once-A");
+	let out = f.run(&["switch", "B", "--idle-checked", "--recovery-timeout", "0"]);
+	assert!(!out.status.success());
+	assert_eq!(f.server(), "off");
+}
+#[test]
+fn interrupted_b_visit_keeps_its_new_history_and_does_not_replay_switch() {
+	let f = Fixture::new();
+	assert!(f.switch("B").status.success());
+	fs::write(f.b.join("conversations").join(NEW), "session").unwrap();
+	f.flag("once-A");
+	f.flag("once-B");
+	assert!(
+		!f.run(&["switch", "A", "--idle-checked", "--recovery-timeout", "0"])
+			.status
+			.success()
+	);
+	assert_eq!(f.server(), "off");
+	let out = f.switch("A");
+	assert!(!out.status.success());
+	assert_eq!(f.server(), "B");
+	assert!(f.link().is_symlink());
+	assert!(!f.a.join("conversations").join(NEW).exists());
+	assert!(f.switch("A").status.success());
+	assert_eq!(
+		fs::read_to_string(f.a.join("conversations").join(NEW)).unwrap(),
+		"session"
+	);
+}
+
+#[test]
+fn damaged_or_stale_journal_cannot_start_a_service() {
+	for case in ["broken", "file", "identity", "phase"] {
+		let f = Fixture::new();
+		leave_pending(&f);
+		let log =
+			f.b.parent()
+				.unwrap()
+				.parent()
+				.unwrap()
+				.join(".seren-recovery.json");
+		let record = fs::read_to_string(&log).unwrap();
+		assert_eq!(fs::metadata(&log).unwrap().permissions().mode() & 0o077, 0);
+		assert!(!record.contains("@example.org"));
+		match case {
+			"broken" => fs::write(&log, "{").unwrap(),
+			"phase" => fs::write(&log, record.replace("Recovering", "Switching")).unwrap(),
+			"identity" => f.flag("drifted"),
+			_ => {
+				let src = f.a.join(format!("conversations/{ID}.db"));
+				fs::rename(&src, f.root.path().join("old")).unwrap();
+				fs::write(src, "other").unwrap();
+			}
+		}
+		let before = fs::read(&log).unwrap();
+		assert!(!f.run(&["recover"]).status.success());
+		assert_eq!(f.server(), "off");
+		assert_eq!(fs::read(&log).unwrap(), before);
+	}
+}

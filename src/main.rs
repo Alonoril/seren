@@ -46,6 +46,16 @@ fn dual(
 	DirBuilder::new().recursive(true).mode(0o700).create(&b)?;
 	ensure!(!b.is_symlink(), "拒绝将符号链接作为 B 目录");
 	let probe = DualProbe::new(Agy::default(), b);
+	if action != "switch" {
+		let recovered = probe.recover_pending(retry_for, progress)?;
+		if action == "recover" {
+			println!("{}", serde_json::json!({"recovered":recovered}));
+			return Ok(());
+		}
+		if recovered.is_some() && !matches!(action, "status" | "quota") {
+			bail!("已接管上次恢复，未执行新操作");
+		}
+	}
 	let result = match action {
 		"quota" => serde_json::to_value(probe.quota(target.context("指定 A 或 B")?)?)?,
 		"switch" => serde_json::to_value(probe.switch_with_recovery(
@@ -88,6 +98,7 @@ fn main() -> Result<()> {
 	let probe = Probe::new(home.join("agents-tmp/seren"), Agy::default());
 	let args: Vec<_> = env::args().skip(1).collect();
 	match args.as_slice() {
+		[] => dual(&home, "recover", HostWork::BusyOrUnknown, None, None)?,
 		[group, action, profile, rest @ ..]
 			if group == "dual" && matches!(action.as_str(), "switch" | "quota") =>
 		{
