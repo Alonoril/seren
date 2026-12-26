@@ -1,0 +1,22 @@
+[package]
+name = "seren"
+version = "0.1.0"
+edition = "2024"
+description = "Probe native Antigravity CLI conversation continuity across manual sign-ins"
+publish = false
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+too_many_lines = "deny"
