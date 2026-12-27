@@ -1,3 +1,4 @@
+mod acp_cli;
 mod cli;
 
 use std::{
@@ -128,6 +129,7 @@ fn main() -> Result<()> {
 			println!("{}", serde_json::json!({"recovered": recovered}));
 		}
 		[group, rest @ ..] if group == "account" => cli::run_account(&home, rest)?,
+		[group, rest @ ..] if group == "acp" => acp_cli::run_acp(&home, rest)?,
 		[group, action, profile, rest @ ..]
 			if group == "dual" && matches!(action.as_str(), "switch" | "quota") =>
 		{
@@ -184,7 +186,7 @@ fn main() -> Result<()> {
 			println!("两轮随机标记和顺序规则均匹配。此结果仅覆盖本次对话样本。");
 		}
 		_ => bail!(
-			"用法：seren account ...、seren prepare、seren resume <实验 ID> 或 seren dual status | login-b | quota A|B | switch A|B --idle-checked | overlap | roundtrip | conversation"
+			"用法：seren account ...、seren acp probe ...、seren prepare、seren resume <实验 ID> 或 seren dual status | login-b | quota A|B | switch A|B --idle-checked | overlap | roundtrip | conversation"
 		),
 	}
 	Ok(())

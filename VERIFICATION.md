@@ -516,6 +516,84 @@ A 方向重启时 B 服务已启动。Seren 核实其归属后停止 B，恢复 
 
 09:31:27 A 服务已认证且空闲，B 已停止。三个原终端仍连接，原目录和数据库文件编号一致，A、B 目录分别为 8、1 份会话条目。无残留访问期清单、暂存目录或恢复日志，重复启动返回 recovered 为 null。仅覆盖上述两组中断位置及终端存活的情况。
 
+## ACP 阶段 1 零内部目录依赖门禁实测
+
+记录时间（北京时间）：2026-12-27-121708。代码基线：`1b6a478`（保留工作区已有未提交 `multi-account-query` 改动），新增独立 `src/acp/`、`src/acp.rs`、`src/acp_cli.rs` 与 `tests/acp_gate.rs`。全程未触碰 `daemon` 软链、`conversations/*.db`、`presence/*.lock` 等内部目录文件，未修改或执行登录/登出，未落盘邮箱、凭据、提示词或模型原始输出。
+
+### 前置状态核查
+
+- `~/Library/Application Support/Seren` 下无 `.seren-recovery.json` 与 `.seren-visit.json`。
+- `agy server status`：`PID 32640`，`Auth: unauthenticated`，`Active turns: 0`（版本 `1.6.4`）。
+- `seren dual status`：首次遇到临时锁冲突，重试后返回 `"SameAccount"`。
+- `seren account list`：A 与 B 均显示 `health.state = "identity_drifted"`，且脱敏邮箱前缀一致（两账号当前为同一 Google 账号）。因此 **未执行** 跨账号 `overlap`（A2）与 `cross-account`（A3）真机探测。
+
+### A1 能力与 `--gemini-dir` 认证耦合探测（已通过）
+
+分别执行 `seren acp probe capabilities A --check-gemini-dir-auth` 与 `seren acp probe capabilities B --check-gemini-dir-auth`（空临时 `--gemini-dir` 位于 `$HOME/agents-tmp`）：
+
+- 两者 `identity_stable` 均为 `true`，协议版本均为 `1`，`agentInfo` 均为 `Antigravity ACP Server 1.6.4`。
+- `load_session: true`，`session_capabilities` 为 `additionalDirectories`、`close`、`fork`、`list`、`load`、`resume`。
+- `auth_methods` 为 `oauth-personal`、`gemini-api-key`、`agent-platform`。
+- `_meta.antigravity` 含 `autoReview`、`systemPrompt`、`tier`、`turnUsage`；**`declares_account_quota_rpc: false`**（未声明账户级 5h/weekly 额度 RPC）。
+- **关键实测差异（空临时 `--gemini-dir` 调 `session/list`）**：
+  - 账号 `A`（默认 `$HOME`）：`list_succeeded: true`、`auth_required: false`、`error: null`。
+  - 账号 `B`（隔离 `$HOME`）：`list_succeeded: false`、`auth_required: true`、`error: { code: -32000, kind: "auth_required", message: "Authentication required" }`。
+  - 表明在 `agy 1.6.4`（macOS）下，默认 `$HOME` 的 `A` 在更换 `--gemini-dir` 后仍可读到现有认证，而隔离 `$HOME` 的 `B` 的认证与原 `--gemini-dir` 目录状态耦合。
+
+### A4 单账号控制面探测（部分通过，如实记录默认审批行为）
+
+执行 `seren acp probe control A`（隔离临时工作目录，`TempDir` 退出即清理）：
+
+- `identity_stable: true`。
+- `session/cancel`：`first_update_seen: true`、`cancel_sent: true`、`completed: true`、`stop_reason: "cancelled"`、`elapsed_ms: 23`、`error: null`。
+- `session/request_permission` 与保守副作用追踪：
+  - `observed_update_kinds`：`agent_message_chunk`、`available_commands_update`、`session_info_update`、`tool_call`、`tool_call_update`、`usage_update`（**`unknown_updates: 0`**，全部与现有解析器兼容）。
+  - `tool_updates: 4`、`side_effect_observed: true`、`tracker_reasons: ["tool_call", "tool_call_update", "tool_field"]`、**`safe_to_auto_retry_on_quota: false`**（保守拦截生效）。
+  - **`permission_requests: 0`、`deny_enforced: false`**：在本机 `A` 的默认 `agy acp 1.6.4` 策略下，工作目录内新建测试文件未触发 `session/request_permission` 审批回调；该文件仅创建于 `$HOME/agents-tmp` 临时目录并已随测试自动清除。审批透传与拒绝路径已在离线替身测试（`tests/acp_gate.rs`）通过，真机审批触发条件（如非工作区路径或更严格权限配置）待后续复验。
+
+### 未测项与恢复条件
+
+- **A2（A 活跃轮次期间 B 独立查额度重叠）**：未测，因 A/B 当前同号（`"SameAccount"` / `identity_drifted`）。
+- **A3（3 条会话 A → B → A 零内部目录依赖跨账号接续）**：未测，同上。
+- 请用户在官方环境中将 A、B 恢复为两个不同的 Google 账号后，继续执行 `seren acp probe overlap A B` 与 `seren acp probe cross-account A B --sessions 3` 完成阶段 1 门禁。
+
+### 2026-12-27-134739 · Distinct 状态下补跑 A1 复核、A2 与 A3（阶段 1 门禁收束）
+
+前置核查：`agy server status` 为 `PID 57260`、`Auth: ok`、`Active turns: 0`（版本 `1.6.4`）；`seren dual status` 为 `"Distinct"`；`seren account list` 显示 `A`、`B` 均为 `ready` 且为两个不同账号；无 `.seren-recovery.json` / `.seren-visit.json`。
+
+#### A1 复核（`seren acp probe capabilities A/B --check-gemini-dir-auth`）
+
+- 与先前结果一致：协议版本 `1`，`Antigravity ACP Server 1.6.4`，`declares_account_quota_rpc: false`，`declares_turn_usage: true`，`load_session: true`，`session_capabilities` 含 `additionalDirectories`、`close`、`fork`、`list`、`load`、`resume`。
+- 空临时 `--gemini-dir` 调 `session/list`：
+  - `A`（默认 `$HOME`）：`list_succeeded: true`、`auth_required: false`、`error: null`。
+  - `B`（隔离 `$HOME`）：`list_succeeded: false`、`auth_required: true`、`error: { code: -32000, kind: "auth_required", message: "Authentication required" }`。
+- 即使在 `Distinct` 正常双账号状态下，该认证耦合差异依然稳定复现。
+
+#### A2 重叠额度探测（`seren acp probe overlap A B`，已通过）
+
+- `identities_distinct_and_stable: true`。
+- `A` ACP 轮次：`acp_started_unix_ms = 1798350421033`、`acp_finished_unix_ms = 1798350428304`（约 7.27s），`acp_first_update_seen: true`、`acp_turn_completed: true`、`acp_stop_reason: "end_turn"`。
+- `B` 额度查询（`agy usage --json`）：`quota_started_unix_ms = 1798350421081`、`quota_finished_unix_ms = 1798350429981`（约 8.90s），`sampled_at_unix = 1798350429`。
+- **`overlapped: true`**（实际重叠约 7.22s），返回 2 个模型组（`Gemini Models` 与 `Claude and GPT models`），各含 `5h` 与 `weekly` 窗口（`Gemini Models` 剩余比例约 `0.9487` / `0.9000`，`Claude and GPT models` 均为 `1.0`）。
+
+#### A3 三会话跨账号零内部目录依赖门禁（`seren acp probe cross-account A B --sessions 3`，精确负面结论）
+
+- `identities_distinct_and_stable: true`、`touched_internal_dirs: false`。
+- 3 条会话全部在 `A` 上创建成功（`created_ok: true`、`source_side_effect: false`）：
+  - `3bdc4189-daff-4aa4-b5b5-7417a1b1ab21`
+  - `6f3a32ca-825e-4204-8d03-7647e136c683`
+  - `bfa0b434-e9b0-49d1-8afd-fd6448bea5e9`
+- 切换至 `B` 后（严格零触碰 `daemon` / `conversations/*.db` / `presence/*.lock`）：
+  - **3/3 `session/load` 失败**：`code: -32002`、`kind: "session_not_found"`、`message: "Session not found: <session_id>"`。
+  - **3/3 `session/resume` 失败**：`code: -32603`、`kind: "other"`、`message: "Failed to read session <session_id>; retry, or load it with session/load"`。
+- 结论：**`cross_account_load_supported: false`、`cross_account_resume_supported: false`、`roundtrip_verified: false`**。纯官方 `agy acp --stdio`（在独立 `$HOME` 下、不共享任何会话目录/文件）无法跨账号按原会话 ID 加载或恢复会话。
+
+#### 探测后环境复核
+
+- `agy server status`：仍为 `PID 57260`、`Address: http://127.0.0.1:51829`、`Auth: ok`、`Active turns: 0`。
+- `seren dual status`：仍为 `"Distinct"`；`seren account list`：`A`、`B` 仍均为 `ready` 且不同。
+- `~/Library/Application Support/Seren` 下无残留 `.seren-recovery.json` 与 `.seren-visit.json`。
+
 ## 多账号模型与用量查询及兼容性复验
 
 新增 · 2026-12-27-121656 · 北京时间 · macOS · 官方 agy 1.6.4 · [规格 M1–M9](docs/specs/multi-account-query/spec.md) · [验收记录](.scratch/implement-01-02-03-04-05-06-multi-account-query.md)
