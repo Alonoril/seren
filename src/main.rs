@@ -1,3 +1,5 @@
+mod cli;
+
 use std::{
 	env,
 	fs::DirBuilder,
@@ -45,6 +47,20 @@ fn dual(
 	let b = home.join("Library/Application Support/Seren/profiles/B");
 	DirBuilder::new().recursive(true).mode(0o700).create(&b)?;
 	ensure!(!b.is_symlink(), "拒绝将符号链接作为 B 目录");
+	let pool_pending = home
+		.join("Library/Application Support/Seren/.seren-recovery.json")
+		.symlink_metadata()
+		.is_ok();
+	if pool_pending {
+		let recovered = cli::recover_any(home, retry_for)?;
+		if action == "recover" {
+			println!("{}", serde_json::json!({"recovered":recovered}));
+			return Ok(());
+		}
+		if recovered.is_some() && !matches!(action, "status" | "quota") {
+			bail!("已接管上次恢复，未执行新操作");
+		}
+	}
 	let probe = DualProbe::new(Agy::default(), b);
 	if action != "switch" {
 		let recovered = probe.recover_pending(retry_for, progress)?;
@@ -107,7 +123,11 @@ fn main() -> Result<()> {
 		dual(&home, "startup", HostWork::BusyOrUnknown, None, None)?;
 	}
 	match args.as_slice() {
-		[] => dual(&home, "recover", HostWork::BusyOrUnknown, None, None)?,
+		[] => {
+			let recovered = cli::recover_any(&home, None)?;
+			println!("{}", serde_json::json!({"recovered": recovered}));
+		}
+		[group, rest @ ..] if group == "account" => cli::run_account(&home, rest)?,
 		[group, action, profile, rest @ ..]
 			if group == "dual" && matches!(action.as_str(), "switch" | "quota") =>
 		{
@@ -164,7 +184,7 @@ fn main() -> Result<()> {
 			println!("两轮随机标记和顺序规则均匹配。此结果仅覆盖本次对话样本。");
 		}
 		_ => bail!(
-			"用法：seren prepare、seren resume <实验 ID> 或 seren dual status | login-b | quota A|B | switch A|B --idle-checked | overlap | roundtrip | conversation"
+			"用法：seren account ...、seren prepare、seren resume <实验 ID> 或 seren dual status | login-b | quota A|B | switch A|B --idle-checked | overlap | roundtrip | conversation"
 		),
 	}
 	Ok(())

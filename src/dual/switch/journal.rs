@@ -132,7 +132,7 @@ impl DualProbe {
 		let _lock = self.lock()?;
 		self.resume_locked(retry_for, &mut notify)
 	}
-	pub(super) fn resume_locked(
+	pub(in crate::dual) fn resume_locked(
 		&self,
 		retry_for: Option<Duration>,
 		notify: &mut impl FnMut(RecoveryEvent),

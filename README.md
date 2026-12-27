@@ -125,3 +125,26 @@ rtk proxy agent-cargo run codex sh -c 'rtk cargo fmt --check && rtk cargo clippy
 ```
 
 测试使用替身程序，不调用真实账号。
+
+## 新增 · 2026-12-27-121656 · N 账号模型/用量查询与任意直切
+
+[规格](docs/specs/multi-account-query/spec.md) · [工单](docs/specs/multi-account-query/index.md) · [验收记录](VERIFICATION.md#多账号模型与用量查询及兼容性复验)
+
+在保留既有 `DualProbe` / `seren dual ...` 和 `profiles/B` 兼容的前提下，新增 `AccountPool` 与 `seren account` 子命令：
+
+```sh
+seren account list [--show-email]
+seren account add <id> [--alias <name>] --idle-checked
+seren account login <id> --idle-checked
+seren account alias <id> <name|--clear>
+seren account remove <id> [--delete-dir]
+seren account models <id> [--show-email]
+seren account quota <id> [--show-email]
+seren account inspect [<id>...] [--show-email]
+seren account switch <id> --idle-checked [--recovery-timeout <secs>]
+seren account recover [--recovery-timeout <secs>]
+```
+
+- 默认仅输出 ID、别名与脱敏邮箱，显式传入 `--show-email`（或 Rust API `IdentityVisibility::Raw`）才在内存中返回原始邮箱；注册表 `accounts.json`、访问期清单与恢复日志严禁写入明文邮箱。
+- 查询持非阻塞共享锁（可并行，允许服务忙碌时运行）；变更/切换/恢复持排他锁（切换中查询立即返回忙碌错误不阻塞）。
+- 支持 `A ↔ X` 与 `B → C` 任意两账号直切：以主号 `A` 为唯一会话枢纽，跨账号共享链接始终单跳直指真实原件。Journal v3 逐步记录并兼容接管旧版 v1/v2 恢复日志。

@@ -8,20 +8,20 @@ use std::{
 use uuid::Uuid;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Live {
+pub(crate) struct Live {
 	pub pid: u32,
 	port: u16,
 	authenticated: bool,
-	pub(super) active: u32,
+	pub(crate) active: u32,
 }
 
 impl Agy {
-	pub(super) fn server(&self, dir: &Path) -> Result<Live> {
+	pub(crate) fn server(&self, dir: &Path) -> Result<Live> {
 		let live = self.service(dir)?.context("没有运行中的服务")?;
 		ensure!(live.authenticated, "没有可确认的已认证服务");
 		Ok(live)
 	}
-	pub(super) fn service(&self, cwd: &Path) -> Result<Option<Live>> {
+	pub(crate) fn service(&self, cwd: &Path) -> Result<Option<Live>> {
 		let out = self.command(cwd)?.args(["server", "status"]).output()?;
 		ensure!(out.status.success(), "无法确认服务状态");
 		let text = std::str::from_utf8(&out.stdout)?;
@@ -52,7 +52,7 @@ impl Agy {
 		}))
 	}
 
-	pub(super) fn control(&self, cwd: &Path, action: &str) -> Result<Option<u32>> {
+	pub(crate) fn control(&self, cwd: &Path, action: &str) -> Result<Option<u32>> {
 		let out = self.command(cwd)?.args(["server", action]).output()?;
 		ensure!(out.status.success(), "agy server {action} 执行失败");
 		if action == "stop" {
@@ -74,7 +74,7 @@ impl Agy {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) struct Clients {
+pub(crate) struct Clients {
 	pub sessions: BTreeSet<Uuid>,
 	processes: BTreeMap<u32, String>,
 }
@@ -110,7 +110,7 @@ fn observe(cmd: &mut Command) -> Result<String> {
 }
 
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) struct ServiceId {
+pub(crate) struct ServiceId {
 	pub pid: u32,
 	port: u16,
 	process: String,
@@ -147,6 +147,9 @@ impl Live {
 	pub fn idle(&self) -> Result<()> {
 		ensure!(self.active == 0, "共享服务还有活跃任务，拒绝停止");
 		Ok(())
+	}
+	pub(crate) fn is_authenticated(&self) -> bool {
+		self.authenticated
 	}
 	pub fn ready(&self) -> Result<()> {
 		self.idle()?;

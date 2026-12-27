@@ -12,6 +12,10 @@ use crate::Agy;
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Window {
 	pub id: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub name: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub description: Option<String>,
 	pub window: String,
 	pub remaining_fraction: Option<f64>,
 	pub remaining_amount: Option<serde_json::Number>,
@@ -21,6 +25,8 @@ pub struct Window {
 #[derive(Debug, Serialize)]
 pub struct Snapshot {
 	pub sampled_at_unix: u64,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub description: Option<String>,
 	pub groups: Vec<QuotaGroup>,
 }
 
@@ -35,11 +41,15 @@ struct UsageCommand {
 }
 #[derive(Deserialize)]
 struct Groups {
+	#[serde(default)]
+	description: Option<String>,
 	groups: Vec<QuotaGroup>,
 }
 #[derive(Debug, Deserialize, Serialize)]
 pub struct QuotaGroup {
 	pub name: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub description: Option<String>,
 	pub buckets: Vec<Window>,
 }
 
@@ -50,6 +60,7 @@ impl Agy {
 		let usage: Usage =
 			serde_json::from_slice(&out.stdout).map_err(|_| anyhow::anyhow!("无法解析额度数据"))?;
 		ensure!(usage.status == "SUCCESS", "官方额度查询未完成");
+		let description = usage.command.data.description;
 		let groups = usage.command.data.groups;
 		ensure!(!groups.is_empty(), "没有可用的额度组");
 		for group in &groups {
@@ -73,6 +84,7 @@ impl Agy {
 		}
 		Ok(Snapshot {
 			sampled_at_unix: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
+			description,
 			groups,
 		})
 	}

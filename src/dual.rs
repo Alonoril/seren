@@ -1,5 +1,5 @@
 mod route;
-mod service;
+pub(crate) mod service;
 mod switch;
 use std::{fs::File, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf, process::Stdio};
 pub use switch::{RecoveryEvent, SwitchReport};
@@ -322,6 +322,19 @@ impl DualProbe {
 		}
 	}
 
+	pub(crate) fn has_pending(&self) -> bool {
+		self.directory
+			.join(".seren-recovery.json")
+			.symlink_metadata()
+			.is_ok()
+	}
+	pub(crate) fn recover_legacy_locked(
+		&self,
+		retry_for: Option<std::time::Duration>,
+		notify: &mut impl FnMut(RecoveryEvent),
+	) -> Result<Option<Profile>> {
+		self.resume_locked(retry_for, notify)
+	}
 	/// Read one profile independently of the shared server, including during a turn.
 	pub fn quota(&self, profile: Profile) -> Result<QuotaSample> {
 		let _lock = self.lock()?;

@@ -515,3 +515,40 @@ A 方向重启时 B 服务已启动。Seren 核实其归属后停止 B，恢复 
 三个终端 PID 79222、80985、80988 的启动时间和终端设备未变，状态栏原生会话 ID 摘要分别为 f2086faf5fd33f03、4d043d401bef034f、909fbe0a541e0159。每轮重连后、正常输入前会话锁均为零。各终端收到不含答案的普通回忆问题后，三把锁完整 ID 集合与故障前一致，三条回复只匹配各自独立的随机标记。未人工启动服务、修复目录、重开终端、指定会话 ID 或重发历史。恢复 B 时清单校验值、暂存目录编号和共享链接均符合基线。
 
 09:31:27 A 服务已认证且空闲，B 已停止。三个原终端仍连接，原目录和数据库文件编号一致，A、B 目录分别为 8、1 份会话条目。无残留访问期清单、暂存目录或恢复日志，重复启动返回 recovered 为 null。仅覆盖上述两组中断位置及终端存活的情况。
+
+## 多账号模型与用量查询及兼容性复验
+
+新增 · 2026-12-27-121656 · 北京时间 · macOS · 官方 agy 1.6.4 · [规格 M1–M9](docs/specs/multi-account-query/spec.md) · [验收记录](.scratch/implement-01-02-03-04-05-06-multi-account-query.md)
+
+本轮在不调用 `agy login`/`logout`、不重启现有共享服务的前提下，用编译出的 Seren 二进制（`account` 子命令）在本机真实环境执行非破坏性复验：
+
+| 检查项 | 实测结果 |
+|---|---|
+| 既有 `profiles/B` 兼容识别 | 通过。`accounts.json` 不存在时，`seren account list` 无写入地识别 `A`、`B`，未创建或改写 `accounts.json`。 |
+| 默认脱敏与 `--show-email` | 通过。默认输出不含 `email` 字段，仅返回 `masked_email`（均为 `mi***@gmail.com`）；传 `--show-email` 时在内存中返回原始邮箱且与 `masked_email` 一致。 |
+| 磁盘隐私核对 | 通过。扫描 `profiles/B/.seren-pair.json`（其余 `accounts.json` / 恢复日志 / 访问期清单不存在），确认不含明文邮箱。 |
+| 未认证服务 `current_account` 拦截 | 通过。现场 `agy server status` 为 `PID 32640`、`Auth: unauthenticated`、`Active turns: 0`；`seren account inspect` 返回 `current_account: null`、`current_account_error: "共享服务未通过认证"`。 |
+| 身份漂移 / 同号保护 | 通过。现场 `seren dual status` 返回 `"SameAccount"`（`A`、`B` 当前登录为同一账号），`seren account list` 与 `inspect` 正确将两者标为 `identity_drifted` 并拒绝拉取模型/额度，防止错误归属。 |
+| 官方 `agy models` / `agy usage --json` 隔离运行 | 通过。在 `A` 与隔离的 `profiles/B` `HOME`/`XDG_*` 环境下，官方 `agy models` 均返回退出码 `0`、`23` 条模型，`agy usage --json` 均返回退出码 `0` 且状态 `SUCCESS`；前后 `PID 32640` 未被重启或改动。 |
+
+### 未验证与现场限制
+
+- **本机 `A` 忙碌时并发查 `B` 及 `A → B → A` 切换回归**：因当前本机 `A`/`B` 实测处于 `SameAccount`（相对 `.seren-pair.json` 已漂移）且现有共享服务 `PID 32640` 未认证，未执行擅自登出/重登或重启服务，上述两项待用户恢复 `A`/`B` 独立登录并认证服务后复验。
+- **第 3 个真实账号登录、真实三账号并发查询与真实 `B → C` 直切**：当前本机仅有 2 个测试账号目录，已由离线替身、并发锁测试与故障注入崩溃测试全覆盖，实机待第 3 账号补充。
+
+### 追加 · 2026-12-27-123303 · 双账号恢复独立登录后的完整实机复验
+
+用户恢复 `A`（`eg***@gmail.com`）与 `B`（`mi***@gmail.com`）独立登录并点取消忽略副号隔离目录的钥匙串弹窗后，本轮完成全部两账号范围内的实机复验：
+
+| 检查项 | 实测证据（已脱敏） |
+|---|---|
+| 账号对与默认脱敏 | `seren dual status` 返回 `"Distinct"`；`seren account list` 返回 `A`（`eg***@gmail.com`、`ready`）与 `B`（`mi***@gmail.com`、`ready`），默认输出不含 `email` 字段。 |
+| 主号服务重新认证 | `agy server restart --wait` 从 `PID 32640` 重启至 `PID 54418`（`Auth: ok`、`Active turns: 0`）。3 个测试终端（`79222`/`ttys000`、`80985`/`ttys008`、`80988`/`ttys009`）自动重连并恢复 3 把原会话锁。`seren account inspect` 返回 `current_account: "A"`。 |
+| 并发 `models` + 增强 `quota` | `A`、`B` 各返回 `23` 条模型（`21` 条拆出 `family`/`effort`，`2` 条 `Orchestrator (Neon)` / `Orchestrator (Carbon)` 无档位原样保留）。两组双窗口用量均包含顶层 `description`、组 `description` 与窗口 `name`（有重置时间项含窗口 `description` 与 `reset_time`）。 |
+| A 活跃任务重叠并发查询 B | 在隔离空目录运行无工具 `agy --no-server` 任务（耗时 `14.86s`、退出码 `0`）。在 `2.51s → 11.40s` 窗口内并发执行 `seren account models B`、`seren account quota B`、`seren account inspect`，前后均确认 A 进程运行中；三者全部退出 `0`（B 模型 `23` 条、B 额度 `2` 组、`current_account: "A"`、零原始邮箱），主号共享服务 `PID 54418` 未变且空闲。 |
+| `account switch B → A` 往返回归 | `seren account switch B --idle-checked` 退出 `0`（`account: "B"`、`server_pid: 55980`、`reconnected: 3`、`brought_back: 0`），`inspect` 返回 `current_account: "B"`，3 把原会话锁在 B 服务打开，`A/daemon` 符号链接指向 B。随后 `seren account switch A --idle-checked` 退出 `0`（`account: "A"`、`server_pid: 57260`、`reconnected: 3`、`brought_back: 0`）。 |
+| 收尾与隐私核对 | `seren dual status` 为 `"Distinct"`，`seren account recover` 返回 `{"recovered": null}`；`PID 57260` `Auth: ok`、`Active turns: 0`；3 个原终端 PID/TTY/启动时间未变且 3 把原会话锁完整；无残留 `.seren-visit.json`、`.seren-recovery.json`、`daemon.seren-inactive`。首次切换平滑迁移生成 `accounts.json`（权限 `0o600`），与 `.seren-pair.json`（`0o600`）均不含明文邮箱。 |
+
+### 证据边界
+
+- **未在本机实测**：因本机当前仅有 2 个真实 Google 账号，第 3 个真实账号登录、真实三账号并发查询与真实 `B → C` 直切为「离线替身与故障注入全覆盖，实机待第 3 账号补充」。本轮未额外向原 3 个终端发送新模型消息盲测（上下文盲测已在此前双账号验收与回滚复验中覆盖）。
